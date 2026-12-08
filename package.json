@@ -1,0 +1,30 @@
+{
+  "name": "kalorio",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Kalorio – prosty dziennik jedzenia, wody i wagi (aplikacja Android)",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "node --test tests/kalorio.test.js",
+    "build:web": "node scripts/build-web.mjs",
+    "android:prepare": "node scripts/build-web.mjs && npx cap add android && npx capacitor-assets generate --android && node scripts/patch-android.mjs && npx cap sync android"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.1.0",
+    "@capacitor/app": "9.0.2",
+    "@capacitor/barcode-scanner": "4.0.1",
+    "@capacitor/core": "9.1.0",
+    "@capacitor/filesystem": "9.0.0",
+    "@capacitor/haptics": "9.0.0",
+    "@capacitor/keyboard": "9.0.0",
+    "@capacitor/local-notifications": "9.0.0",
+    "@capacitor/share": "9.0.2"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "4.0.0",
+    "@capacitor/cli": "9.1.0"
+  }
+}

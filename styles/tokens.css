@@ -1,0 +1,102 @@
+/* Kolory i wymiary (specyfikacja UI, sekcje 3–5). Żaden inny plik nie zawiera wartości kolorów. */
+@font-face {
+  font-family: "Google Sans";
+  src: url("../fonts/google-sans-latin-ext-wght-normal.woff2") format("woff2");
+  font-weight: 400 700; font-display: swap;
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+@font-face {
+  font-family: "Google Sans";
+  src: url("../fonts/google-sans-latin-wght-normal.woff2") format("woff2");
+  font-weight: 400 700; font-display: swap;
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  color-scheme: light;
+  --bg: #FFFFFF;
+  --card: #F2F2EE;
+  --raised: #FFFFFF;
+  --ink: #141414;
+  --muted: #62625B;
+  --track: #DEDED7;
+  --track2: #EDEDE8;
+  --lime: #C6EA4F;
+  --on-lime: #141414;
+  --btn: #141414;
+  --on-btn: #FFFFFF;
+  --inv: #141414;
+  --on-inv: #FFFFFF;
+  --inv-muted: #B5B5AC;
+  --inv-track: #34342F;
+  --warn: #C2410C;
+  --nav: #141414;
+  --nav-fg: #FFFFFF;
+  --sheet: #FFFFFF;
+  --scrim: rgba(20, 20, 20, .45);
+  --handle: #D6D6CF;
+  --snack: #141414;
+  --on-snack: #FFFFFF;
+  --focus: #141414;
+
+  --font: "Google Sans", Roboto, system-ui, sans-serif;
+  --pad: 16px;
+  --gap: 12px;
+  --radius: 22px;
+  --tap: 48px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #121212;
+  --card: #1E1E1C;
+  --raised: #2A2A27;
+  --ink: #F2F2EC;
+  --muted: #A3A39A;
+  --track: #34342F;
+  --track2: #2A2A27;
+  --btn: #F2F2EC;
+  --on-btn: #121212;
+  --inv: #262624;
+  --on-inv: #F2F2EC;
+  --inv-muted: #A3A39A;
+  --inv-track: #3A3A36;
+  --warn: #F2994A;
+  --nav: #262624;
+  --nav-fg: #F2F2EC;
+  --sheet: #1A1A18;
+  --scrim: rgba(0, 0, 0, .6);
+  --handle: #3A3A36;
+  --snack: #F2F2EC;
+  --on-snack: #121212;
+  --focus: #F2F2EC;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #121212;
+    --card: #1E1E1C;
+    --raised: #2A2A27;
+    --ink: #F2F2EC;
+    --muted: #A3A39A;
+    --track: #34342F;
+    --track2: #2A2A27;
+    --btn: #F2F2EC;
+    --on-btn: #121212;
+    --inv: #262624;
+    --on-inv: #F2F2EC;
+    --inv-muted: #A3A39A;
+    --inv-track: #3A3A36;
+    --warn: #F2994A;
+    --nav: #262624;
+    --nav-fg: #F2F2EC;
+    --sheet: #1A1A18;
+    --scrim: rgba(0, 0, 0, .6);
+    --handle: #3A3A36;
+    --snack: #F2F2EC;
+    --on-snack: #121212;
+    --focus: #F2F2EC;
+  }
+}

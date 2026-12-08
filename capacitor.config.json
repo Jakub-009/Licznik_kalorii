@@ -1,0 +1,15 @@
+{
+  "appId": "pl.jakub009.kalorio",
+  "appName": "Kalorio",
+  "webDir": "www",
+  "backgroundColor": "#FFFFFF",
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_kalorio",
+      "iconColor": "#141414"
+    }
+  }
+}
