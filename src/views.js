@@ -1,5 +1,5 @@
 // Ekrany główne: Dziś, Postępy, Produkty, Ustawienia, Kopia danych.
-import {addDays, ageAt, balanceChange14, dayBalance, entryValues, matches, MEALS, trendAt, weekStart, weekSummary, weightChange14} from './calc.js';
+import {addDays, ageAt, balanceChange14, isoDate, dayBalance, entryValues, matches, MEALS, trendAt, weekStart, weekSummary, weightChange14} from './calc.js';
 import {byId, copySource, currentConfig, daySummary, goalAt, live, loggedDays, settingsOf, sortedWeights, weightAt} from './model.js';
 import {record} from './db.js';
 import {decodeBackup} from './backup.js';
@@ -273,15 +273,35 @@ export function settings(ctx) {
         ${row('Woda', 'Cel ' + f.water(daySummary(data, ctx.today).waterGoal) + (config?.waterGoal ? ' (ręcznie)' : ''), 'water-goal')}
         ${row('Przypomnienia', reminderText, 'reminders')}
         ${row('Motyw', themeName, '', 'data-theme-pick')}
-        ${row('Kopia danych', settingsOf(data).lastExport ? 'Ostatnia ' + f.shortDate(settingsOf(data).lastExport) : 'Jeszcze nie było kopii', 'backup')}</section>
+        ${row('Kopia danych', settingsOf(data).lastExport ? 'Ostatnia ' + f.shortDate(settingsOf(data).lastExport) : 'Jeszcze nie było kopii', 'backup')}
+        ${ctx.native.canCheckUpdates() ? row('Aktualizacja', update ? `Jest wersja ${update.version} – dotknij, aby pobrać` : updateChecked(ctx), '', 'data-update') : ''}</section>
       <p class="s n" style="text-align:center">Wersja ${ctx.version}${ctx.native.BUILD ? ' (' + ctx.native.BUILD + ')' : ''}</p></main>`,
     mount(root) {
+      root.querySelector('[data-update]')?.addEventListener('click', async () => {
+        if (update) { window.open(update.url, '_blank'); return; }
+        ctx.notify('Sprawdzam…');
+        try {
+          await ctx.native.checkUpdate({force:true});
+          const found = ctx.native.updateInfo(ctx.version);
+          ctx.notify(found ? `Jest nowa wersja ${found.version}` : 'Masz najnowszą wersję');
+        } catch {
+          ctx.notify('Nie udało się sprawdzić. Brak internetu?');
+        }
+        ctx.rerender();
+      });
       root.querySelector('[data-theme-pick]').addEventListener('click', async () => {
         const value = await ctx.choose('Motyw', [{value:'auto', label:'Auto (jak telefon)'}, {value:'light', label:'Jasny'}, {value:'dark', label:'Ciemny'}]);
         if (value) { ctx.native.setTheme(value); ctx.rerender(); }
       });
     },
   };
+}
+
+function updateChecked(ctx) {
+  const checked = ctx.native.deviceState().update?.checked;
+  if (!checked) return 'Dotknij, aby sprawdzić';
+  const date = new Date(checked);
+  return `Najnowsza · sprawdzono ${f.shortDate(isoDate(date))} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 }
 
 // ───────────── Kopia danych ─────────────
