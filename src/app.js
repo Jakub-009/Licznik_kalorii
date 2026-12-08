@@ -9,7 +9,7 @@ import * as forms from './forms.js';
 import {html} from '../ui/components.js';
 import {t} from '../ui/texts.js';
 
-const version = '1.0.0';
+const version = '1.0.1';
 
 const app = document.getElementById('app');
 const snackbar = document.getElementById('snackbar');

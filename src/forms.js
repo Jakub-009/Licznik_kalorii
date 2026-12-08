@@ -137,7 +137,7 @@ function amountSheet(ctx, {product, entry, meal, date}) {
     if (!(amount > 0)) return '<div class="s">Wpisz ilość</div>';
     const values = entryValues({quick:false, amount, per100});
     const macro = (value, label) => `<div style="text-align:center"><div class="n">${value == null ? '–' : f.number(value, 1) + ' g'}</div><div class="s">${label}</div></div>`;
-    return `<div><span class="n b" style="font-size:40px;line-height:46px">${f.kcalNumber(values.kcal)}</span><span class="s" style="font-size:16px"> kcal</span></div>
+    return `<div><span class="n b" style="font-size:32px;line-height:38px">${f.kcalNumber(values.kcal)}</span><span class="s" style="font-size:16px"> kcal</span></div>
       <div style="display:flex;gap:16px;padding-bottom:6px">${macro(values.protein, 'Białko')}${macro(values.carbs, 'Węglowodany')}${macro(values.fat, 'Tłuszcz')}</div>`;
   };
   return {
@@ -373,7 +373,7 @@ export function dish(ctx, id = 'new', next = 'list') {
     const r = result();
     if (!r) return '<p class="s">Dodaj składniki, a aplikacja policzy wartości na 100 g.</p>';
     const portion = draft.portion?.size > 0 ? `<p class="s" style="margin-top:8px">${html(draft.portion.name || 'porcja')} ${f.amount(draft.portion.size, 'g')} = ${f.kcal(r.per100.kcal * draft.portion.size / 100)}</p>` : '';
-    return `<div class="s">Na 100 g gotowego dania</div><div class="n b" style="font-size:36px;line-height:44px">${f.kcal(r.per100.kcal)}</div>
+    return `<div class="s">Na 100 g gotowego dania</div><div class="n b" style="font-size:30px;line-height:36px">${f.kcal(r.per100.kcal)}</div>
       <div class="s n">${r.per100.protein == null ? 'Makro niepełne (brak danych w składniku)' : `B ${f.number(r.per100.protein, 1)} g · W ${f.number(r.per100.carbs, 1)} g · T ${f.number(r.per100.fat, 1)} g`}</div>${portion}`;
   };
   const totals = () => {
@@ -668,7 +668,7 @@ const defaultConfig = () => ({profile:{sex:'male', birth:'', height:null}, activ
 
 function goalFields(config, weight, {withWeight = false} = {}) {
   const activityOptions = Object.keys(ACTIVITY).map(key => `<button type="button" class="row card" data-activity="${key}" aria-pressed="${key === config.activity}"
-      style="border-radius:16px;min-height:64px;${key === config.activity ? 'background:var(--btn);color:var(--on-btn)' : ''}"><div class="grow"><div class="t b">${t.activity[key][0]}</div>
+      style="border-radius:16px;min-height:56px;${key === config.activity ? 'background:var(--btn);color:var(--on-btn)' : ''}"><div class="grow"><div class="t b">${t.activity[key][0]}</div>
       <div class="s" style="color:inherit;opacity:.75">${t.activity[key][1]}</div></div></button>`).join('');
   return `<span class="subhead">O Tobie</span>
     ${chips('sex', [{value:'male', label:'Mężczyzna'}, {value:'female', label:'Kobieta'}], config.profile.sex, {seg:true})}
@@ -718,7 +718,7 @@ function goalPreview(config, weight, today) {
   if (!config.profile.birth || !config.profile.height || !weight) return '<p class="s">Uzupełnij dane, a policzę cel.</p>';
   const goal = goalFor(config, weight, today);
   const change = goal.change ? ` · ${goal.change > 0 ? '+' : '−'}${f.kcalNumber(Math.abs(goal.change))} na ${f.number(config.plan.rate, 2)} kg/tydz.` : '';
-  return `<div class="s">Twój cel</div><div class="n b" style="font-size:40px;line-height:48px">${f.kcal(goal.goal)}</div>
+  return `<div class="s">Twój cel</div><div class="n b" style="font-size:32px;line-height:40px">${f.kcal(goal.goal)}</div>
     <div class="s n">Zapotrzebowanie ${f.kcalNumber(goal.tdee)}${change}${goal.floored ? ' · najniższy bezpieczny cel' : ''}${goal.manual ? ' · ustawiony ręcznie' : ''}</div>`;
 }
 

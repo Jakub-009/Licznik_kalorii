@@ -14,7 +14,7 @@ export function frame(screen, route) {
   const nav = screen.tab ? `<nav class="nav" aria-label="Nawigacja">${['today', 'progress', 'products'].map(name => {
     const current = name === screen.tab;
     const iconName = {today:'house', progress:'chart', products:'apple'}[name];
-    return `<a href="#" data-tab="${name}" ${current ? 'aria-current="page"' : `aria-label="${t.tabs[name]}"`}>${icon(iconName)}${current ? t.tabs[name] : ''}</a>`;
+    return `<a href="#" data-tab="${name}" ${current ? 'aria-current="page"' : ''}><span class="ind">${icon(iconName)}</span>${t.tabs[name]}</a>`;
   }).join('')}</nav>` : '';
   return `<div class="screen${screen.tab ? ' tabbed' : ''}" data-route="${html(route)}">${screen.html}</div>${nav}`;
 }
@@ -133,7 +133,7 @@ export function progress(ctx, offsetText = '0') {
   const days = loggedDays(data);
   const week = weekSummary(start, days, ctx.today);
   const scale = Math.max(2400, ...week.dates.map(date => Math.max(days.get(date)?.eaten ?? 0, days.get(date)?.goal ?? 0))) * 1.05;
-  const px = value => Math.round(value / scale * 150);
+  const px = value => Math.round(value / scale * 120);
   const bars = week.dates.map((date, i) => {
     const day = days.get(date);
     const goal = date <= ctx.today ? goalAt(data, date)?.goal : null;
@@ -146,9 +146,9 @@ export function progress(ctx, offsetText = '0') {
   }).join('');
   const over = week.balance < 0;
   const stats = week.finished
-    ? `<div><div class="n b${over ? ' warn' : ''}" style="font-size:22px">${week.logged ? f.kcalNumber(Math.abs(week.balance)) : '–'}</div><div class="s">${over ? 'Ponad limit kcal' : 'Zapas kcal'}</div></div>
-       <div><div class="n b" style="font-size:22px">${week.average == null ? '–' : f.kcalNumber(week.average)}</div><div class="s">Średnio kcal</div></div>
-       <div><div class="n b" style="font-size:22px">${week.logged} z ${week.finished}</div><div class="s">Dni z wpisami</div></div>`
+    ? `<div><div class="n b${over ? ' warn' : ''}" style="font-size:18px">${week.logged ? f.kcalNumber(Math.abs(week.balance)) : '–'}</div><div class="s">${over ? 'Ponad limit kcal' : 'Zapas kcal'}</div></div>
+       <div><div class="n b" style="font-size:18px">${week.average == null ? '–' : f.kcalNumber(week.average)}</div><div class="s">Średnio kcal</div></div>
+       <div><div class="n b" style="font-size:18px">${week.logged} z ${week.finished}</div><div class="s">Dni z wpisami</div></div>`
     : '<p class="s" style="grid-column:1/-1">Podsumowanie pojawi się po pierwszym zakończonym dniu tygodnia.</p>';
 
   const weights = sortedWeights(data);
@@ -171,14 +171,14 @@ export function progress(ctx, offsetText = '0') {
       <div class="s" style="display:flex;justify-content:space-between;margin-top:6px"><span>${f.shortDate(chartFrom)}</span><span>${f.shortDate(ctx.today)}</span></div>`;
   }
   const weightCard = `<section class="card" style="padding:18px">
-    ${latest ? `<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px"><div><div class="n b" style="font-size:36px;line-height:44px">${f.kg(trend ?? latest.kg)}</div>
+    ${latest ? `<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px"><div><div class="n b" style="font-size:30px;line-height:36px">${f.kg(trend ?? latest.kg)}</div>
       <div class="s">${trend != null ? 'Trend · ostatnie ważenie ' + f.kg(latest.kg) : 'Ostatnie ważenie ' + html(f.shortDate(latest.date))}</div></div>
       ${change != null ? `<span class="badge n" style="margin-bottom:22px">${f.signedKg(change)}</span>` : ''}</div>${chart}`
       : '<p class="s">Nie ma jeszcze ważeń.</p>'}
     <button class="sec-btn raised" data-go="weigh" style="margin-top:14px;width:100%">${icon('scale', 'sm')}Dodaj ważenie</button></section>`;
   const tempo = `<section class="inv-card"><div class="s" style="margin-bottom:8px">Ostatnie 14 dni</div>
-    <div class="grid2"><div><div class="n b" style="font-size:24px;line-height:32px">${change != null ? f.signedKg(change) : '–'}</div><div class="s">Waga (trend)</div></div>
-    <div><div class="n b" style="font-size:24px;line-height:32px;color:var(--lime)">${balance14 ? '≈ ' + f.signedKg(balance14.kg) : '–'}</div><div class="s">Z bilansu${balance14 ? ' · ' + f.counted(balance14.logged, {one:'dzień', few:'dni', many:'dni', other:'dnia'}) : ''}</div></div></div></section>`;
+    <div class="grid2"><div><div class="n b" style="font-size:20px;line-height:28px">${change != null ? f.signedKg(change) : '–'}</div><div class="s">Waga (trend)</div></div>
+    <div><div class="n b" style="font-size:20px;line-height:28px;color:var(--lime)">${balance14 ? '≈ ' + f.signedKg(balance14.kg) : '–'}</div><div class="s">Z bilansu${balance14 ? ' · ' + f.counted(balance14.logged, {one:'dzień', few:'dni', many:'dni', other:'dnia'}) : ''}</div></div></div></section>`;
 
   return {
     title:'Postępy', tab:'progress',
@@ -203,12 +203,12 @@ export function productRow(product, {go, sub, right} = {}) {
   const defaultSub = product.source === 'dish'
     ? 'Danie · ' + f.counted(product.dish?.ingredients?.length ?? 0, t.ingredients)
     : [product.brand, product.portion ? `${product.portion.name} · ${f.amount(product.portion.size, product.unit)}` : ''].filter(Boolean).join(' · ');
-  return `<li><button class="row" style="min-height:64px" data-go="${html(go)}"><div class="grow"><div class="t" style="display:flex;align-items:center;gap:6px">${html(product.name)}${product.favorite ? filledStar : ''}</div>
+  return `<li><button class="row" style="min-height:56px" data-go="${html(go)}"><div class="grow"><div class="t" style="display:flex;align-items:center;gap:6px">${html(product.name)}${product.favorite ? filledStar : ''}</div>
     <div class="s">${html(sub ?? defaultSub)}</div></div><div class="right"><div class="t n b">${right ?? kcal100}</div><div class="s">${right ? 'kcal' : 'kcal/100 ' + product.unit}</div></div></button></li>`;
 }
 export function setRow(set, go) {
   const kcal = set.items.reduce((sum, item) => sum + item.per100.kcal * item.amount / 100, 0);
-  return `<li><button class="row" style="min-height:64px" data-go="${html(go)}"><div class="grow"><div class="t">${html(set.name)}</div>
+  return `<li><button class="row" style="min-height:56px" data-go="${html(go)}"><div class="grow"><div class="t">${html(set.name)}</div>
     <div class="s">Zestaw · ${f.counted(set.items.length, t.entries)}</div></div><div class="right"><div class="t n b">${f.kcalNumber(kcal)}</div><div class="s">kcal</div></div></button></li>`;
 }
 
@@ -251,7 +251,7 @@ export function settings(ctx) {
   const goal = goalAt(data, ctx.today);
   const weight = weightAt(data, ctx.today);
   const reminders = settingsOf(data).reminders;
-  const row = (label, sub, go, extra = '') => `<button class="row" style="min-height:64px;padding-right:10px" ${go ? `data-go="${go}"` : ''} ${extra}>
+  const row = (label, sub, go, extra = '') => `<button class="row" style="min-height:56px;padding-right:10px" ${go ? `data-go="${go}"` : ''} ${extra}>
     <div class="grow"><div class="t">${html(label)}</div><div class="s n">${html(sub)}</div></div>${icon('right', 'sm', 'color:var(--muted)')}</button>`;
   const age = config ? ageAt(config.profile.birth, ctx.today) : 0;
   const planText = !config ? '' : config.plan.direction === 'keep' ? 'Utrzymuję wagę' : `${t.direction[config.plan.direction]} ${f.number(config.plan.rate, 2)} kg/tydz.`;
@@ -264,7 +264,7 @@ export function settings(ctx) {
     <main>
       ${update ? `<a class="banner" href="${html(update.url)}" target="_blank" rel="noopener">${icon('refresh', 'sm')}<span class="grow">Nowa wersja ${html(update.version)} – pobierz z GitHuba</span></a>` : ''}
       <section class="inv-card" style="display:flex;align-items:flex-start;gap:8px;padding-right:12px"><div class="grow"><div class="s">Cel dzienny</div>
-        <div class="n b" style="font-size:40px;line-height:48px">${goal ? f.kcalNumber(goal.goal) : '–'} <span style="font-size:18px;font-weight:400" class="s">kcal</span></div>
+        <div class="n b" style="font-size:32px;line-height:40px">${goal ? f.kcalNumber(goal.goal) : '–'} <span style="font-size:18px;font-weight:400" class="s">kcal</span></div>
         <div class="s n">${goal?.manual ? 'Ustawiony ręcznie' : html(planText)}${goal ? ' · zapotrzebowanie ' + f.kcalNumber(goal.tdee) : ''}</div></div>
         <button class="pill-lime" data-go="goal" style="padding:0 14px">Zmień</button></section>
       <section class="card">${row('Profil', config ? `${t.sex[config.profile.sex]} · ${f.counted(age, t.years)} · ${config.profile.height} cm${weight ? ' · ' + f.kg(weight) : ''}` : '', 'goal')}

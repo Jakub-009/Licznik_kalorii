@@ -40,12 +40,14 @@
   --focus: #141414;
 
   --font: "Google Sans", Roboto, system-ui, sans-serif;
-  --pad: 16px;
-  --gap: 12px;
-  --radius: 22px;
-  --tap: 48px;
-  --safe-top: env(safe-area-inset-top, 0px);
-  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --pad: 14px;
+  --gap: 10px;
+  --radius: 20px;
+  --tap: 44px;
+  /* Odstępy od pasków telefonu: Capacitor (SystemBars, insetsHandling „css”) wstawia prawdziwe wartości,
+     w przeglądarce działa env(). */
+  --safe-top: var(--safe-area-inset-top, env(safe-area-inset-top, 0px));
+  --safe-bottom: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
 }
 
 :root[data-theme="dark"] {

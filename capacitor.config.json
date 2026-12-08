@@ -10,6 +10,10 @@
     "LocalNotifications": {
       "smallIcon": "ic_stat_kalorio",
       "iconColor": "#141414"
+    },
+    "SystemBars": {
+      "insetsHandling": "css",
+      "initialViewportFitValueHint": "cover"
     }
   }
 }
