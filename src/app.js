@@ -126,6 +126,8 @@ function render(focus = true) {
     app.innerHTML = views.frame(screen, route());
   }
   document.body.dataset.tabbed = screen.tab ? '1' : '';
+  document.body.classList.remove('nav-away');
+  lastScroll = 0;
   const root = screen.sheet ? app.querySelector('.sheet') : app.querySelector('.screen');
   screen.mount?.(root);
   document.title = screen.title ? screen.title + ' · ' + t.appName : t.appName;
@@ -166,6 +168,16 @@ async function tab(name) {
   stack = name === 'today' ? ['today'] : ['today', name];
   render();
 }
+
+// Pigułka nawigacji: chowa się przy przewijaniu w dół, wraca przy przewijaniu w górę, u góry i na końcu strony.
+let lastScroll = 0;
+window.addEventListener('scroll', () => {
+  const y = window.scrollY;
+  const atEnd = window.innerHeight + y >= document.documentElement.scrollHeight - 8;
+  if (y < 40 || atEnd || y < lastScroll - 6) document.body.classList.remove('nav-away');
+  else if (y > lastScroll + 6) document.body.classList.add('nav-away');
+  lastScroll = y;
+}, {passive:true});
 
 document.addEventListener('click', event => {
   const target = event.target.closest('[data-go],[data-back],[data-tab]');

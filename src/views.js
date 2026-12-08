@@ -14,8 +14,8 @@ export function frame(screen, route) {
   const nav = screen.tab ? `<nav class="nav" aria-label="Nawigacja">${['today', 'progress', 'products'].map(name => {
     const current = name === screen.tab;
     const iconName = {today:'house', progress:'chart', products:'apple'}[name];
-    return `<a href="#" data-tab="${name}" ${current ? 'aria-current="page"' : ''}><span class="ind">${icon(iconName)}</span>${t.tabs[name]}</a>`;
-  }).join('')}</nav>` : '';
+    return `<a href="#" data-tab="${name}" ${current ? 'aria-current="page"' : `aria-label="${t.tabs[name]}"`}>${icon(iconName)}<span class="label">${t.tabs[name]}</span></a>`;
+  }).join('')}</nav><div class="nav-fade"></div>` : '';
   return `<div class="screen${screen.tab ? ' tabbed' : ''}" data-route="${html(route)}">${screen.html}</div>${nav}`;
 }
 
