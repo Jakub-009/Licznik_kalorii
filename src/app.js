@@ -9,7 +9,7 @@ import * as forms from './forms.js';
 import {html} from '../ui/components.js';
 import {t} from '../ui/texts.js';
 
-const version = '1.0.1';
+const version = '1.1.0';
 
 const app = document.getElementById('app');
 const snackbar = document.getElementById('snackbar');
@@ -94,7 +94,7 @@ function context() {
   shownDate = isoDate();
   return {
     data, today:shownDate, version, drafts, native, route:route(),
-    go, back, tab, replace, commit, notify, confirm, choose, ask, rerender:() => render(false),
+    go, back, tab:name => tab(name, {reset:true}), replace, commit, notify, confirm, choose, ask, rerender:() => render(false),
     dirty:(value = true) => { dirty = value; },
     exportBackup, importBackup, reschedule,
   };
@@ -105,47 +105,85 @@ function build(target, ctx) {
   return (routes[name] ?? views.missing)(ctx, ...args);
 }
 
+// Ostatnio pokazana trasa każdej zakładki (np. wybrany dzień, filtr produktów) – panele obok są gotowe do przesunięcia palcem.
+const lastTab = {today:'today', progress:'progress', products:'products'};
+// Przewinięcie ekranów: wraca po zamknięciu arkusza, formularza i po „Cofnij”.
+const scrolls = new Map();
+
+function saveScroll() {
+  for (const panel of app.querySelectorAll('.pager .panel')) scrolls.set(panel.dataset.route, panel.scrollTop);
+  const plain = app.querySelector(':scope > .screen');
+  if (plain) scrolls.set(plain.dataset.route, window.scrollY);
+}
+
+function sheetHint() {
+  try {
+    if (localStorage.getItem('kalorio-sheet-hint')) return '';
+    localStorage.setItem('kalorio-sheet-hint', '1');
+  } catch { return ''; }
+  return '<div class="drag-hint">przeciągnij w dół, aby zamknąć</div>';
+}
+
 function render(focus = true) {
   // Szkice dania i zestawu żyją, dopóki ich ekran jest na stosie.
   if (drafts.dish && !stack.some(item => item.startsWith('dish/') || item.startsWith('pick/dish'))) drafts.dish = null;
   if (drafts.set && !stack.some(item => item.startsWith('set/') || item.startsWith('pick/set'))) drafts.set = null;
   if (drafts.prefill && !stack.some(item => item.startsWith('product/new'))) drafts.prefill = null;
+  saveScroll();
   const ctx = context();
   screen?.unmount?.();
   screen = build(route(), ctx);
-  let under = '';
+  let root;
   if (screen.sheet) {
     const parent = [...stack].slice(0, -1).reverse().find(item => !build(item, ctx).sheet);
+    let under = '';
     if (parent) {
       const behind = build(parent, ctx);
-      under = `<div class="under" inert aria-hidden="true">${views.frame(behind, parent)}</div>`;
+      under = `<div class="under" inert aria-hidden="true">${views.frame(behind, parent)}${behind.tab ? views.nav(behind.tab) : ''}</div>`;
     }
     app.innerHTML = under + `<div class="scrim" data-back></div><section class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
-      <div class="handle"></div>${screen.html}</section>`;
+      <div class="handle" aria-hidden="true"></div>${sheetHint()}${screen.html}</section>`;
+    const underEl = app.querySelector('.under');
+    if (underEl && parent) underEl.scrollTop = scrolls.get(parent) ?? 0;
+    root = app.querySelector('.sheet');
+    screen.mount?.(root);
+  } else if (screen.tab) {
+    lastTab[screen.tab] = route();
+    const panels = TABS.map(name => {
+      const target = name === screen.tab ? route() : lastTab[name];
+      return {name, target, view:name === screen.tab ? screen : build(target, ctx)};
+    });
+    const index = TABS.indexOf(screen.tab);
+    app.innerHTML = `<div class="pager"><div class="pager-track" style="--i:${index}">${panels.map(panel =>
+      `<div class="panel" data-panel="${panel.name}" data-route="${html(panel.target)}" ${panel.name === screen.tab ? '' : 'inert'}>${views.frame(panel.view, panel.target)}</div>`).join('')}</div></div>${views.nav(screen.tab)}`;
+    for (const panel of panels) {
+      const element = app.querySelector(`.panel[data-panel="${panel.name}"]`);
+      panel.view.mount?.(element.querySelector('.screen'));
+      element.scrollTop = panel.name === screen.tab && focus ? 0 : scrolls.get(panel.target) ?? 0;
+    }
+    root = app.querySelector(`.panel[data-panel="${screen.tab}"] .screen`);
   } else {
     app.innerHTML = views.frame(screen, route());
+    root = app.querySelector('.screen');
+    screen.mount?.(root);
+    window.scrollTo(0, focus ? 0 : scrolls.get(route()) ?? 0);
   }
   document.body.dataset.tabbed = screen.tab ? '1' : '';
-  document.body.classList.remove('nav-away');
-  lastScroll = 0;
-  const root = screen.sheet ? app.querySelector('.sheet') : app.querySelector('.screen');
-  screen.mount?.(root);
   document.title = screen.title ? screen.title + ' · ' + t.appName : t.appName;
-  if (!screen.sheet && focus) window.scrollTo(0, 0);
   if (focus) (root.querySelector('[autofocus]') ?? root.querySelector('h1'))?.focus({preventScroll:true});
 }
 
 // ───────────── nawigacja ─────────────
 async function leave() {
   if (!dirty) return true;
-  const ok = await confirm(t.discardTitle, t.discardText, 'Odrzuć', 'Zostań');
+  const ok = await confirm(t.discardTitle, t.discardText, 'Odrzuć', 'Wróć do edycji');
   if (ok) dirty = false;
   return ok;
 }
 
 async function go(target) {
   if (!await leave()) return;
-  if (TABS.includes(target)) return tab(target);
+  if (TABS.includes(target)) return tab(target, {reset:true});
   stack.push(target);
   render();
 }
@@ -160,31 +198,131 @@ async function back(steps = 1) {
   if (!await leave()) return;
   if (stack.length <= 1) return;
   stack.splice(Math.max(1, stack.length - steps));
-  render();
+  render(false);
 }
 
-async function tab(name) {
+// Zmiana zakładki. reset: Dziś wraca do dzisiejszego dnia (przycisk „Dziś”), bez resetu – do ostatnio oglądanego dnia.
+async function tab(name, {reset = false, animate = true} = {}) {
   if (!await leave()) return;
-  stack = name === 'today' ? ['today'] : ['today', name];
-  render();
+  if (reset && name === 'today') lastTab.today = 'today';
+  const current = screen?.tab && !screen.sheet ? screen.tab : null;
+  if (current === name && !reset) {
+    app.querySelector(`.panel[data-panel="${name}"]`)?.scrollTo({top:0, behavior:'smooth'});
+    return;
+  }
+  const show = () => {
+    stack = name === 'today' ? [lastTab.today] : [lastTab.today, lastTab[name]];
+    render(false);
+  };
+  if (animate && current && current !== name) slideTo(TABS.indexOf(name), show);
+  else show();
 }
 
-// Pigułka nawigacji: chowa się przy przewijaniu w dół, wraca przy przewijaniu w górę, u góry i na końcu strony.
-let lastScroll = 0;
-window.addEventListener('scroll', () => {
-  const y = window.scrollY;
-  const atEnd = window.innerHeight + y >= document.documentElement.scrollHeight - 8;
-  if (y < 40 || atEnd || y < lastScroll - 6) document.body.classList.remove('nav-away');
-  else if (y > lastScroll + 6) document.body.classList.add('nav-away');
-  lastScroll = y;
+// Animacja przesunięcia paneli (po dotknięciu zakładki albo po puszczeniu palca).
+function slideTo(index, done) {
+  const pager = app.querySelector('.pager');
+  if (!pager) { done(); return; }
+  const track = pager.querySelector('.pager-track');
+  const navEl = app.querySelector('.nav');
+  track.classList.add('anim');
+  navEl?.classList.remove('dragging');
+  track.style.transform = `translateX(${-index * pager.clientWidth}px)`;
+  navEl?.style.setProperty('--pos', index);
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  setTimeout(done, reduced ? 0 : 260);
+}
+
+// Przesuwanie palcem między zakładkami: panel i wskaźnik w pigułce jadą razem z palcem.
+let swipe = null;
+app.addEventListener('touchstart', event => {
+  const pager = event.target.closest('.pager');
+  if (!pager || event.touches.length !== 1 || event.target.closest('[data-noswipe], input, select, textarea')) { swipe = null; return; }
+  const touch = event.touches[0];
+  swipe = {x:touch.clientX, y:touch.clientY, time:Date.now(), dx:0, lock:null, pager, track:pager.querySelector('.pager-track'),
+    index:TABS.indexOf(screen.tab), width:pager.clientWidth, nav:app.querySelector('.nav')};
 }, {passive:true});
+app.addEventListener('touchmove', event => {
+  if (!swipe) return;
+  const touch = event.touches[0];
+  const dx = touch.clientX - swipe.x, dy = touch.clientY - swipe.y;
+  if (!swipe.lock) {
+    if (Math.abs(dx) > 10 && Math.abs(dx) > Math.abs(dy) * 1.2) { swipe.lock = 'x'; swipe.x = touch.clientX; swipe.nav?.classList.add('dragging'); }
+    else if (Math.abs(dy) > 10) swipe = null;
+    return;
+  }
+  if (event.cancelable) event.preventDefault();
+  let shift = touch.clientX - swipe.x;
+  if ((swipe.index === 0 && shift > 0) || (swipe.index === TABS.length - 1 && shift < 0)) shift /= 3;
+  swipe.dx = shift;
+  swipe.track.style.transform = `translateX(${-swipe.index * swipe.width + shift}px)`;
+  swipe.nav?.style.setProperty('--pos', swipe.index - shift / swipe.width);
+}, {passive:false});
+const endSwipe = () => {
+  const done = swipe;
+  swipe = null;
+  if (!done || done.lock !== 'x') return;
+  const speed = done.dx / Math.max(1, Date.now() - done.time);
+  let index = done.index;
+  if (done.dx < -done.width * 0.25 || speed < -0.4) index += 1;
+  if (done.dx > done.width * 0.25 || speed > 0.4) index -= 1;
+  index = Math.max(0, Math.min(TABS.length - 1, index));
+  slideTo(index, () => {
+    if (index !== done.index) tab(TABS[index], {animate:false});
+    else { done.track.classList.remove('anim'); done.track.style.transform = ''; done.nav?.style.setProperty('--pos', index); }
+  });
+};
+app.addEventListener('touchend', endSwipe);
+app.addEventListener('touchcancel', endSwipe);
+
+// Arkusz: przeciągnięcie w dół zamyka (gdy treść arkusza jest przewinięta do góry).
+let drag = null;
+app.addEventListener('touchstart', event => {
+  const sheet = event.target.closest('.sheet');
+  if (!sheet || event.touches.length !== 1) { drag = null; return; }
+  if (sheet.scrollTop > 0 && !event.target.closest('.handle')) { drag = null; return; }
+  const touch = event.touches[0];
+  drag = {x:touch.clientX, y:touch.clientY, time:Date.now(), dy:0, active:false, sheet, scrim:app.querySelector('.scrim')};
+}, {passive:true});
+app.addEventListener('touchmove', event => {
+  if (!drag) return;
+  const touch = event.touches[0];
+  const dx = touch.clientX - drag.x, dy = touch.clientY - drag.y;
+  if (!drag.active) {
+    if (dy > 8 && dy > Math.abs(dx) && drag.sheet.scrollTop <= 0) { drag.active = true; drag.y = touch.clientY; drag.sheet.classList.add('dragging'); document.activeElement?.blur?.(); }
+    else if (dy < -4 || Math.abs(dx) > 8) drag = null;
+    return;
+  }
+  if (event.cancelable) event.preventDefault();
+  drag.dy = Math.max(0, touch.clientY - drag.y);
+  drag.sheet.style.transform = `translateY(${drag.dy}px)`;
+  if (drag.scrim) drag.scrim.style.opacity = String(Math.max(0, 1 - drag.dy / drag.sheet.offsetHeight));
+}, {passive:false});
+const endDrag = async () => {
+  const done = drag;
+  drag = null;
+  if (!done?.active) return;
+  const {sheet, scrim} = done;
+  sheet.classList.remove('dragging');
+  const speed = done.dy / Math.max(1, Date.now() - done.time);
+  const reset = () => { sheet.style.transform = ''; if (scrim) scrim.style.opacity = ''; };
+  if (done.dy > Math.min(120, sheet.offsetHeight * 0.3) || speed > 0.5) {
+    sheet.style.transform = 'translateY(100%)';
+    if (scrim) scrim.style.opacity = '0';
+    const before = stack.length;
+    await new Promise(resolve => setTimeout(resolve, 180));
+    await back();
+    if (stack.length === before && sheet.isConnected) reset();
+  } else reset();
+};
+app.addEventListener('touchend', endDrag);
+app.addEventListener('touchcancel', endDrag);
 
 document.addEventListener('click', event => {
   const target = event.target.closest('[data-go],[data-back],[data-tab]');
   if (!target || !app.contains(target)) return;
   event.preventDefault();
   if (target.dataset.go) go(target.dataset.go);
-  else if (target.dataset.tab) tab(target.dataset.tab);
+  else if (target.dataset.tab) tab(target.dataset.tab, {reset:!target.closest('.nav')});
   else back();
 });
 
@@ -259,23 +397,23 @@ async function commit(update, {message = t.saved, then = 'back', undo = true} = 
 async function exportBackup() {
   const today = isoDate();
   let json;
-  await commit(next => { json = encodeBackup(next, today); next.settings[0].lastExport = today; }, {then:'stay', undo:false, message:'Kopia gotowa'});
+  await commit(next => { json = encodeBackup(next, today); next.settings[0].lastExport = today; }, {then:'stay', undo:false, message:'Kopia zapisana'});
   try {
     const shared = await native.shareBackup(`kalorio-kopia-${today}.json`, json);
-    if (shared === false) notify('Kopia nie została zapisana.');
+    if (shared === false) notify('Anulowano zapis kopii.');
   } catch (error) {
     notify(error.message);
   }
 }
 
 async function importBackup(decoded) {
-  const ok = await confirm('Wczytać kopię?', 'Obecne dane w aplikacji zostaną zastąpione danymi z pliku.', 'Wczytaj');
+  const ok = await confirm('Wczytać kopię?', 'Obecne dane zostaną zastąpione danymi z pliku.', 'Wczytaj');
   if (!ok) return;
   await commit(next => {
     for (const key of stores) next[key] = key === 'settings'
       ? [{...decoded.settings[0], id:next.settings[0].id, revision:next.settings[0].revision}]
       : decoded[key];
-  }, {then:() => { stack = ['today']; render(); }, message:'Wczytano kopię', undo:true});
+  }, {then:() => { lastTab.today = 'today'; stack = ['today']; render(); }, message:'Wczytano kopię', undo:true});
 }
 
 // ───────────── przypomnienia i kopia automatyczna ─────────────
@@ -319,12 +457,14 @@ async function start() {
     onBack: async exit => {
       if (dialog.open) { dialog.close(''); return; }
       if (stack.length > 1) back();
+      else if (route() !== 'today') tab('today', {reset:true});
       else exit();
     },
     onResume,
   });
   native.onNotificationTap(({route:target}) => {
     if (!target || !data.settings[0].history.length) return;
+    lastTab.today = 'today';
     stack = ['today'];
     if (target !== 'today') stack.push(target);
     dirty = false;

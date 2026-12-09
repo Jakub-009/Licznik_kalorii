@@ -1,10 +1,12 @@
 // Pamięć telefonu (IndexedDB). Całe dane są w pamięci aplikacji; zapis porównuje stan przed i po i zapisuje tylko zmiany.
+import {legacyTime} from './calc.js';
 export const stores = ['settings', 'products', 'sets', 'food', 'water', 'weights'];
 const NAME = 'kalorio';
 const VERSION = 1;
 
 export const defaultReminders = {
-  meals: {on:true, breakfast:'09:00', lunch:'14:00', dinner:'19:00'},
+  // Jedzenie: przypomnienie, gdy od „gap” godzin nic nie wpisano, w godzinach od–do.
+  meals: {on:true, from:9, to:21, gap:4},
   water: {on:true, from:10, to:20, every:2},
   weigh: {on:true, weekday:1, time:'07:30'},
   backup: {on:true},
@@ -30,6 +32,9 @@ export function normalizeData(data) {
   settings.history ??= [];
   settings.reminders = {...structuredClone(defaultReminders), ...(settings.reminders ?? {})};
   for (const key of Object.keys(defaultReminders)) settings.reminders[key] = {...defaultReminders[key], ...settings.reminders[key]};
+  for (const key of ['breakfast', 'lunch', 'dinner']) delete settings.reminders.meals[key];
+  // Wersja 1.1: wpis ma godzinę zamiast posiłku.
+  for (const row of data.food) if (!row.time) row.time = legacyTime(row);
   settings.revision ??= 0;
   settings.lastExport ??= null;
   return data;
@@ -97,6 +102,6 @@ export function saveData(db, previous, next) {
       }
     };
     tx.oncomplete = () => resolve();
-    tx.onabort = () => reject(conflict ? Object.assign(new Error('Dane zmieniły się w innym oknie.'), {conflict:true}) : tx.error);
+    tx.onabort = () => reject(conflict ? Object.assign(new Error('Dane zmieniły się w innym oknie – pokazano aktualne.'), {conflict:true}) : tx.error);
   });
 }

@@ -1,7 +1,7 @@
 # KALORIO — specyfikacja UI/UX
 
-Wersja: 2.2 (przed budową) · 8.12.2026
-Dokument towarzyszący: `KALORIO_specyfikacja_funkcjonalna.md` (wersja 1.3)
+Wersja: 2.3 (aplikacja 1.1.0) · 9.12.2026
+Dokument towarzyszący: `KALORIO_specyfikacja_funkcjonalna.md` (wersja 1.4)
 
 ---
 
@@ -15,11 +15,11 @@ Motyw Auto / Jasny / Ciemny. Wzorzec: płótno makiet, strona „Ekrany” (sekc
 
 ## 2. Zasady UX
 
-1. **Szybkość ponad wszystko.** Ponowne dodanie znanej rzeczy: „+” przy posiłku → produkt z „Ostatnich” → „Dodaj”. Najwyżej 3 dotknięcia.
+1. **Szybkość ponad wszystko.** Ponowne dodanie znanej rzeczy: „+” przy liście Posiłki → produkt z „Ostatnich” → „Dodaj”. Najwyżej 3 dotknięcia.
 2. **Dziś jest ekranem startowym** i odpowiada na pytanie „ile jeszcze mogę zjeść”. Ta liczba jest największa w aplikacji. Podsumowanie tygodnia, waga i tempo są tylko w Postępach.
 3. **Jedną ręką.** Elementy dotykowe co najmniej 48 px (przyciski „+” 40 px z polem dotyku 48 px), główne przyciski 56 px na dole ekranu.
 4. **Bez okienek „Czy na pewno?”.** Snackbar z „Cofnij”. Wyjątki: porzucenie niezapisanego formularza, import kopii.
-5. **Rozsądne wartości domyślne:** posiłek według godziny (do 11:00 Śniadanie, do 16:00 Obiad, do 21:00 Kolacja, poza tym Przekąski), ilość z ostatniego wpisu produktu, ilość wody z ostatniego wpisu.
+5. **Rozsądne wartości domyślne:** godzina wpisu „teraz”, ilość z ostatniego wpisu produktu, ilość wody z ostatniego wpisu.
 6. **Przekroczenie limitu nie krzyczy:** pomarańcz (warn) zamiast czerwieni, bez wykrzykników.
 7. **Prognoza nigdy nie udaje pomiaru:** „≈” przy tempie z bilansu.
 8. **Natychmiastowe działanie:** wszystko z pamięci telefonu (wyjątek: zapytanie do Open Food Facts).
@@ -76,40 +76,42 @@ Siatka 4 px, margines ekranu 16 px, odstęp kart 12 px (karty makro 8 px). Zaokr
 
 | Komponent | Wygląd i zachowanie | Gdzie |
 | --- | --- | --- |
-| Hero dnia | bez karty: „830” (Hero) + „kcal zostało”; pasek 16 px (lime na track2); pod spodem dwie liczby: Zjedzone · Cel. Przy przekroczeniu: „Ponad limit” w warn, pasek pełny w warn | Dziś |
-| Karty makro | trzy obok siebie: liczba, „z 152 g”, pełna nazwa (**Białko, Węglowodany, Tłuszcz**, bez skrótów), pasek 4 px w ink | Dziś |
+| Hero dnia | bez karty: „830” (Hero) + „kcal zostało”; pasek 12 px (lime na track2); pod spodem dwie kolumny z jednostką: „1 538 kcal / Ilość kalorii dzisiaj” (inny dzień: „Ilość kalorii”) i „2 080 kcal / Docelowe zapotrzebowanie”. Przy przekroczeniu: liczba i pasek w warn, „kcal ponad cel” | Dziś |
+| Pasek dni | pod tytułem, bez tła: Pn–Nd (11 px muted), numer dnia 34 px; wybrany dzień na lime; dziś pogrubiony; kropka 4 px w ink = dzień z wpisami; przyszłe dni przygaszone i nieaktywne; przesunięcie palcem zmienia tydzień | Dziś |
+| Karty makro | trzy obok siebie: „92 g”, „z 152 g”, pełna nazwa (**Białko, Węglowodany, Tłuszcz**, bez skrótów), pasek 4 px w ink | Dziś |
 | Karta wody | ciemna (inv): ikona kropli w lime, „1,5 l z 3,25 l”, przycisk „+ Dodaj” (lime) otwierający arkusz Woda, pasek 6 px w lime | Dziś |
-| Karta posiłku | nagłówek: ikona posiłku (`sunrise`, `utensils`, `moon`, `cookie`) bez tła, nazwa (600), „· 425 kcal”, okrągłe „+” w btn; pozycje wcięte pod nazwę: nazwa, pod spodem ilość z jednostką („60 g”), po prawej kalorie **zawsze z jednostką**: „223 kcal” (liczba 500, „kcal” muted). Pusty posiłek: nagłówek z podkreślonym „Kopiuj z wczoraj” | Dziś |
+| Karta Posiłki | jedna karta zamiast czterech posiłków. Nagłówek: „Posiłki” (600), podkreślone „Kopiuj dzień”, „⋯” (menu), okrągłe „+” w btn. Wiersz: godzina (muted, 40 px), nazwa, pod spodem ilość („60 g”) albo „Szybki wpis”, po prawej „223 kcal”. Pusty dzień: tylko przycisk „+ Dodaj posiłek” (btn, pełna szerokość) i w nagłówku „Kopiuj z innego dnia” | Dziś |
 | Plakietka | lime, „−0,8 kg” | zmiana wagi |
 | Pole wyszukiwania | pigułka card, lupa, po prawej okrągły skaner w btn | Dodaj, Produkty |
-| Chip | card; wybrany btn / onBtn | filtry, porcje, posiłek, ilości wody |
+| Chip | card; wybrany btn / onBtn | filtry, porcje, ilości wody |
+| Pole godziny | wiersz card 46 px: „Godzina”, „teraz” (muted, znika po zmianie), godzina (600) z systemowym wyborem czasu | Ilość, Szybki wpis |
 | Przełącznik | chipy w pigułce (raised albo card), wybrany btn | jednostka g / ml |
 | Pole | card, bez ramki; błąd/ostrzeżenie: dolna linia 2 px w warn | formularze |
 | Pole ilości | 76 px, liczba 40 px, jednostka muted | Ilość, Woda |
 | Przycisk główny | lime / onLime, 56 px, pełna szerokość | Dodaj, Zapisz |
 | Przycisk drugorzędny | card albo btn, 52 px | Szybki wpis, Nowy produkt, Dodaj ważenie |
-| Arkusz | od dołu, bg sheet (biały / #1A1A18), uchwyt, zaokrąglenie 28 px, tło przyciemnione | Ilość, Woda, Szybki wpis |
+| Arkusz | od dołu, bg sheet (biały / #1A1A18), uchwyt, zaokrąglenie 24 px, tło przyciemnione. **Przeciągnięcie w dół zamyka** (od uchwytu albo z treści przewiniętej do góry; próg 120 px albo szybki ruch), tło jaśnieje razem z ruchem. Przy pierwszym arkuszu raz napis „przeciągnij w dół, aby zamknąć” | Ilość, Woda, Szybki wpis, Ważenie |
 | Wykres tygodnia | 7 słupków w ink (ponad limit: warn), kreska celu w lime, dzień bez wpisów: krótka kreska track | Postępy |
 | Wykres wagi | linia trendu w ink, kropki ważeń w muted, SVG bez biblioteki | Postępy |
-| Pasek nawigacji | pływająca ciemna pigułka; aktywna zakładka: lime z ikoną i nazwą, pozostałe same ikony z `aria-label` | ekrany główne |
+| Pasek nawigacji | pływająca ciemna pigułka, **trzy równe pola 84 px**: ikona nad podpisem (11 px); aktywna ikona na limonkowym tle 52 × 28 px. Wskaźnik przesuwa się płynnie między polami i jedzie razem z palcem przy przesuwaniu ekranów. Nie chowa się przy przewijaniu. Pod pigułką przejście w kolor tła | ekrany główne |
 
-**Ikony Lucide:** `house`, `chart-line`, `apple`, `settings`, `plus`, `scan-barcode`, `search`, `star`, `droplet`, `sunrise`, `utensils`, `moon`, `cookie`, `x`, `arrow-left`, `chevron-left`, `chevron-right`, `chevron-down`, `triangle-alert`, `trash-2`.
+**Ikony Lucide:** `house`, `chart-line`, `apple`, `settings`, `plus`, `scan-barcode`, `search`, `star`, `droplet`, `ellipsis`, `x`, `arrow-left`, `chevron-left`, `chevron-right`, `chevron-down`, `triangle-alert`, `trash-2`.
 
 ---
 
 ## 7. Nawigacja i ekrany
 
-Pasek nawigacji: **Dziś, Postępy, Produkty.** Ustawienia pod ikoną w górnym pasku.
+Pasek nawigacji: **Dziś, Postępy, Produkty.** Ustawienia pod ikoną w górnym pasku. **Przesunięcie palcem w lewo / prawo** zmienia zakładkę; sąsiednie ekrany są już narysowane obok, więc w trakcie ruchu widać ich treść (próg: ćwierć szerokości albo szybki ruch). Dotknięcie zakładki przesuwa ekrany tak samo. Tytuły ekranów głównych 28 px. Powiększanie dwoma palcami jest wyłączone.
 
 | Ekran | Zawartość |
 | --- | --- |
-| Dziś | data + „Dziś”, strzałki ‹ ›, ustawienia; hero; karty makro; karta wody; Śniadanie, Obiad, Kolacja, Przekąski. Inny dzień: tytuł to data, „Wróć do dziś” |
-| Dodaj | × i nazwa posiłku z ▾ (zmiana posiłku); wyszukiwanie ze skanerem (szuka w produktach, daniach i zestawach); chipy Ostatnie / Ulubione / Dania / Zestawy; lista; na dole „Szybki wpis” (card) i „Nowy” (btn: wybór Produkt / Danie) |
-| Ilość (arkusz) | nazwa, marka, kcal/100 g; pole ilości; chipy porcji; kcal i B / W / T na żywo; chipy posiłku; „Dodaj” (przy edycji „Zapisz” i „Usuń”) |
-| Szybki wpis (arkusz) | nazwa (opcjonalnie), kcal, B / W / T (opcjonalnie), „Dodaj” |
+| Dziś | tytuł „Dziś” / „Wczoraj” / nazwa dnia z ostatniego tygodnia („Poniedziałek”) / starsze: data („30 listopada”); ustawienia; pasek dni; hero; karty makro; karta wody; karta Posiłki. Inny dzień: mały limonkowy przycisk „Dziś” przy ustawieniach. Przejście na inną zakładkę i z powrotem zostawia oglądany dzień |
+| Dodaj posiłek | × i „Dodaj posiłek” (przy innym dniu data po prawej); wyszukiwanie ze skanerem (szuka w produktach, daniach i zestawach); chipy Ostatnie / Ulubione / Dania / Zestawy; lista; na dole „Szybki wpis” (card) i „Nowy” (btn: wybór Produkt / Danie) |
+| Ilość (arkusz) | nazwa, marka, „63 kcal w 100 g”; pole ilości; chipy porcji; kcal i B / W / T na żywo; pole Godzina; „Dodaj” (przy edycji „Zapisz” i „Usuń”) |
+| Szybki wpis (arkusz) | „Co to było” (opcjonalnie), kcal, B / W / T (opcjonalnie), Godzina, „Dodaj” |
 | Produkt | baner „Z Open Food Facts · sprawdź wartości” (gdy z OFF); nazwa, marka; przełącznik g / ml; **„Wartości na”: chipy 100 g / Porcja / Inna ilość**, przy „Inna ilość” pole ilości (np. 72 g); nagłówek pól zmienia się na „Na 72 g”; kalorie; B / W / T; pod polami podgląd „= 250 kcal na 100 g”; ostrzeżenie „Sprawdź wartości”; porcja (nazwa, ilość; przy „Inna ilość” wypełnia się sama); kod; gwiazdka w pasku; „Zapisz” / „Zapisz i dodaj” |
 | Danie | nazwa; lista składników (nazwa, ilość, kcal) z „Dodaj składnik” (to samo wyszukiwanie i skaner co w Dodaj); „Razem surowe: 840 g · 1 274 kcal”; pole **„Masa gotowego dania”** z podpowiedzią „Zważ po przygotowaniu”; wynik w ciemnej karcie (inv): „187 kcal na 100 g” i B / W / T; porcja (nazwa, ilość) z podglądem „1 naleśnik = 135 kcal”; „Zapisz” (lime); w szczegółach dania „Ugotuj jeszcze raz” |
-| Woda (arkusz) | „Woda” i „dziś 1,5 l z 3,25 l”; 4 chipy najczęstszych ilości; pole ilości (ostatnio użyta); „Dodaj”; dzisiejsze wpisy z „Zmień” |
+| Woda (arkusz) | „Woda” i „Dziś 1,5 l z 3,25 l”; 4 chipy najczęstszych ilości; pole ilości (ostatnio użyta); „Dodaj”; wpisy dnia z „Zmień” (bez nagłówka) |
 | Postępy | tydzień kalendarzowy ‹ › z wykresem, „Zapas / Ponad limit”, średnia, dni z wpisami; waga: trend, plakietka zmiany, wykres 8 tygodni, „Dodaj ważenie”; ciemna karta „Ostatnie 14 dni”: waga i „≈” z bilansu |
 | Produkty | wyszukiwanie ze skanerem; chipy Produkty / Dania / Zestawy; lista; „Nowy” (Produkt / Danie) |
 | Ustawienia | ciemna karta celu z „Zmień” (lime); Profil, Aktywność; Makro, Woda, Przypomnienia, Motyw, Kopia danych; wersja |
@@ -121,8 +123,9 @@ Pasek nawigacji: **Dziś, Postępy, Produkty.** Ustawienia pod ikoną w górnym 
 
 - **Zapis** zamyka formularz/arkusz, snackbar „Dodano · Cofnij” na 5 s, krótka wibracja.
 - **Edycja wpisu:** dotknięcie pozycji otwiera arkusz z danymi. **Usuwanie:** przesunięcie w lewo albo „Usuń” w arkuszu, potem „Cofnij”.
-- **Długie przytrzymanie posiłku:** „Zapisz jako zestaw”, „Kopiuj na dziś” (przy innym dniu).
-- **Wstecz Androida:** zamyka arkusz i formularz; z Postępów i Produktów wraca do Dziś; z Dziś zamyka aplikację.
+- **Menu „⋯” listy Posiłki:** „Zapisz jako zestaw”, „Kopiuj na dziś” (przy innym dniu), „Usuń wszystkie wpisy z dnia”.
+- **Wstecz Androida:** zamyka arkusz i formularz; z Postępów i Produktów wraca do Dziś; z innego dnia wraca do dziś; z Dziś zamyka aplikację.
+- **Powrót z arkusza i formularza** zostawia ekran pod spodem w tym samym miejscu przewinięcia.
 - **Liczby:** przecinek i kropka działają tak samo.
 - **Skaner:** natywny ekran aparatu; po odczycie wibracja i od razu arkusz Ilość albo formularz Produkt.
 
@@ -132,14 +135,14 @@ Pasek nawigacji: **Dziś, Postępy, Produkty.** Ustawienia pod ikoną w górnym 
 
 Wszystkie w `ui/texts.js`. Krótko, tryb rozkazujący na przyciskach, bez „ok.” i „około” (tylko „≈” przy prognozie z bilansu).
 
-**Słownik:** produkt, danie (własny przepis), składnik, masa gotowego dania, zestaw, wpis, szybki wpis, posiłek (Śniadanie, Obiad, Kolacja, Przekąski), porcja, „Wartości na”, cel, aktywność, zostało, ponad limit, zjedzone, woda, ważenie, trend, zapas, kopia danych.
+**Słownik:** produkt, danie (własny przepis), składnik, waga po ugotowaniu, zestaw, wpis, szybki wpis, posiłki (lista dnia), godzina, porcja, „Wartości podane na”, docelowe zapotrzebowanie, aktywność, zostało, ponad cel, ilość kalorii, woda, ważenie, średnia z 7 dni, kopia danych. Pełna lista tekstów: `KALORIO_teksty.md`.
 
 ---
 
 ## 10. Dostępność i implementacja
 
 - Prawdziwe `<button>`, `<a>`, `<input>` z `<label>`; przyciski z samą ikoną mają `aria-label`; wykresy mają `role="img"` i opis.
-- Kolor nigdy nie jest jedynym nośnikiem informacji (ponad limit: kolor + tekst „Ponad limit”).
+- Kolor nigdy nie jest jedynym nośnikiem informacji (ponad limit: kolor + tekst „kcal ponad cel”).
 - Powiększony font do 130% nie ucina tekstu; `prefers-reduced-motion` wyłącza animacje.
 - Struktura plików jak w Kurniku: `styles/tokens.css`, `styles/components.css`, `ui/components.js`, `ui/format.js`, `ui/icons.js`, `ui/texts.js`.
 
@@ -150,3 +153,5 @@ Wszystkie w `ui/texts.js`. Krótko, tryb rozkazujący na przyciskach, bez „ok.
 Płótno: https://claude.ai/artifact/JFDh2Q9VzK9yCbx6fv86EB — strona **Ekrany**: Dziś (jasny i ciemny), Dodaj do posiłku, Ilość, Produkt z Open Food Facts, Woda, Postępy, Ustawienia. Strona „Archiwum wariantów” zawiera odrzucone kierunki i nie jest wiążąca. Liczby na makietach są zgodne z przykładami testowymi ze specyfikacji funkcjonalnej (cel 2 210).
 
 **Zmiany po makietach (8.12.2026, makiety nie są aktualizowane, obowiązuje ten dokument):** jednostka „kcal” przy pozycjach na Dziś; pełna nazwa „Węglowodany”; przelicznik „Wartości na” w formularzu produktu; nowy ekran Danie; chip „Dania” zamiast „Moje” w Dodaj.
+
+**Wersja 1.1 (9.12.2026):** strona płótna „Wersja 1.1 – do wyboru”: pigułka C, pasek dni (wariant 1), Dziś, inny dzień, arkusz Ilość z godziną. Na makiecie chipy porcji mają odmianę („2 kubki”); w aplikacji przy własnej nazwie porcji jest „2 × · 300 g”, bo dowolnej nazwy nie da się poprawnie odmienić.

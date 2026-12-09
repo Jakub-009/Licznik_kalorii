@@ -4,6 +4,9 @@ import assert from 'node:assert/strict';
 import * as c from '../src/calc.js';
 import * as m from '../src/model.js';
 import * as f from '../ui/format.js';
+import * as r from '../src/reminders.js';
+import {emptyData, normalizeData} from '../src/db.js';
+import {decodeBackup, encodeBackup} from '../src/backup.js';
 
 const near = (actual, expected, digits = 6) => assert.ok(Math.abs(actual - expected) < 10 ** -digits, `${actual} ≠ ${expected}`);
 const profile = {sex:'male', birth:'1991-06-01', height:196};
@@ -135,24 +138,25 @@ test('18: trend wagi', () => {
 
 test('19: wpis zamraża wartości produktu', () => {
   const product = {id:'p', name:'Skyr', unit:'g', per100:{kcal:63, protein:11, carbs:4, fat:0}};
-  const entry = m.entryFromProduct(product, 150, 'breakfast', '2026-12-08');
+  const entry = m.entryFromProduct(product, 150, '08:10', '2026-12-08');
   product.per100.kcal = 100;
   near(c.entryValues(entry).kcal, 94.5);
 });
 
 const row = (fields, i = 0) => ({id:'id' + Math.random(), createdAt:'2026-12-0' + (i % 9 + 1) + 'T10:00:00.000Z', deleted:false, ...fields});
 
-test('20: kopiuj z wczoraj – ostatni dzień z tym posiłkiem', () => {
+test('20: kopiuj z innego dnia – wcześniejsze dni z wpisami, od najnowszego', () => {
   const data = {food:[
-    row({date:'2026-12-06', meal:'breakfast', amount:60, per100:{kcal:372}}),
-    row({date:'2026-12-06', meal:'breakfast', amount:150, per100:{kcal:63}}),
-    row({date:'2026-12-06', meal:'breakfast', amount:120, per100:{kcal:89}}),
-    row({date:'2026-12-07', meal:'lunch', amount:200, per100:{kcal:99}}),
+    row({date:'2026-12-06', time:'08:00', amount:60, per100:{kcal:372}}),
+    row({date:'2026-12-06', time:'08:00', amount:150, per100:{kcal:63}}),
+    row({date:'2026-12-04', time:'13:00', amount:200, per100:{kcal:99}}),
+    row({date:'2026-12-08', time:'09:00', amount:100, per100:{kcal:50}}),
   ]};
-  const source = m.copySource(data, '2026-12-08', 'breakfast');
-  assert.equal(source.date, '2026-12-06');
-  assert.equal(source.rows.length, 3);
-  assert.equal(m.copySource(data, '2026-12-08', 'dinner'), null);
+  const sources = m.copySources(data, '2026-12-08');
+  assert.deepEqual(sources.map(item => item.date), ['2026-12-06', '2026-12-04']);
+  assert.equal(sources[0].rows.length, 2);
+  near(sources[0].kcal, 223.2 + 94.5);
+  assert.deepEqual(m.copySources({food:[]}, '2026-12-08'), []);
 });
 
 test('21: przelicznik „Wartości na”', () => {
@@ -188,7 +192,7 @@ test('22: danie z ważeniem i bez', () => {
 
 test('23: zmiana dania nie zmienia wpisu', () => {
   const dish = {id:'d', name:'Naleśniki', unit:'g', per100:{kcal:187.3, protein:7.6, carbs:24.5, fat:6.5}};
-  const entry = m.entryFromProduct(dish, 72, 'lunch', '2026-12-08');
+  const entry = m.entryFromProduct(dish, 72, '13:30', '2026-12-08');
   dish.per100 = {kcal:150, protein:6, carbs:20, fat:5};
   near(c.entryValues(entry).kcal, 134.856);
 });
@@ -208,11 +212,56 @@ test('najczęstsze ilości wody', () => {
   assert.deepEqual(m.frequentWater(data, '2026-12-08'), [200, 330, 420, 500]);
 });
 
-test('posiłek według godziny', () => {
-  assert.equal(c.defaultMeal(8), 'breakfast');
-  assert.equal(c.defaultMeal(13), 'lunch');
-  assert.equal(c.defaultMeal(19), 'dinner');
-  assert.equal(c.defaultMeal(22), 'snacks');
+test('1.1: godzina wpisu – stare wpisy dostają godzinę z chwili dodania albo z posiłku', () => {
+  const created = new Date(2026, 11, 8, 7, 45).toISOString();
+  assert.equal(c.legacyTime({date:'2026-12-08', meal:'lunch', createdAt:created}), '07:45');
+  assert.equal(c.legacyTime({date:'2026-12-07', meal:'lunch', createdAt:created}), '13:00');
+  assert.equal(c.legacyTime({date:'2026-12-07', meal:'dinner'}), '18:00');
+  assert.equal(c.legacyTime({date:'2026-12-07', time:'21:15', meal:'breakfast'}), '21:15');
+  assert.ok(c.validTime('09:05') && !c.validTime('9:05') && !c.validTime('24:00'));
+  const data = normalizeData({...emptyData(), food:[{id:'a', date:'2026-12-07', meal:'snacks', createdAt:created, deleted:false, quick:true, kcal:100}]});
+  assert.equal(data.food[0].time, '16:00');
+});
+
+test('1.1: lista dnia po godzinie', () => {
+  const data = {food:[row({date:'2026-12-08', time:'13:30', amount:1, per100:{kcal:1}}), row({date:'2026-12-08', time:'08:10', amount:1, per100:{kcal:1}}), row({date:'2026-12-08', time:'10:00', amount:1, per100:{kcal:1}, deleted:true})]};
+  assert.deepEqual(m.foodOn(data, '2026-12-08').map(item => item.time), ['08:10', '13:30']);
+});
+
+test('1.1: przypomnienie o jedzeniu – 4 godziny bez wpisu, od 9 do 21', () => {
+  const window = {from:9, to:21, gap:4};
+  assert.deepEqual(r.foodReminderTimes(window), ['13:00', '17:00', '21:00']);
+  assert.deepEqual(r.foodReminderTimes(window, '14:20'), ['18:20']);
+  assert.deepEqual(r.foodReminderTimes(window, '07:30'), ['13:00', '17:00', '21:00']);
+  assert.deepEqual(r.foodReminderTimes(window, '20:00'), []);
+});
+
+test('1.1: plan przypomnień liczy od ostatniego wpisu dzisiaj', () => {
+  const data = emptyData();
+  data.settings[0].history = [config];
+  data.weights.push(row({date:'2026-12-07', kg:95}));
+  data.food.push(row({date:'2026-12-09', time:'12:00', amount:100, per100:{kcal:100}, createdAt:new Date(2026, 11, 9, 12, 5).toISOString()}));
+  const plan = r.reminderPlan(data, '2026-12-09', new Date(2026, 11, 9, 12, 30));
+  const food = plan.filter(item => item.body.startsWith('Od 4 godzin'));
+  assert.equal(food[0].at.getHours() * 60 + food[0].at.getMinutes(), 16 * 60 + 5);
+  assert.equal(food[0].route, 'add/2026-12-09');
+  assert.equal(food.filter(item => item.at.getDate() === 10).length, 3);
+  assert.ok(plan.find(item => item.route === 'water/2026-12-09').body.includes('dziś 0 ml z 3,25 l'));
+});
+
+test('1.1: kopia przyjmuje wpisy z godziną i stare wpisy z posiłkiem', () => {
+  const data = emptyData();
+  data.food.push(row({date:'2026-12-08', time:'08:10', quick:true, kcal:300}), row({date:'2026-12-07', meal:'lunch', quick:true, kcal:500}));
+  const back = decodeBackup(encodeBackup(data, '2026-12-09'));
+  assert.deepEqual(back.food.map(item => item.time), ['08:10', '13:00']);
+});
+
+test('1.1: tytuł dnia', async () => {
+  const {dayTitle} = await import('../src/views.js');
+  assert.equal(dayTitle('2026-12-09', '2026-12-09'), 'Dziś');
+  assert.equal(dayTitle('2026-12-08', '2026-12-09'), 'Wczoraj');
+  assert.equal(dayTitle('2026-12-07', '2026-12-09'), 'Poniedziałek');
+  assert.equal(dayTitle('2026-11-30', '2026-12-09'), '30 listopada');
 });
 
 test('wpisywane liczby i wyszukiwanie', () => {

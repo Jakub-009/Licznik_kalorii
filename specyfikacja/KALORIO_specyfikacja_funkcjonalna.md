@@ -1,7 +1,7 @@
 # KALORIO — specyfikacja funkcjonalna
 
-Wersja: 1.3 (przed budową, tylko dla właściciela) · 8.12.2026
-Dokument towarzyszący: `KALORIO_specyfikacja_UI_UX.md` (wersja 2.2)
+Wersja: 1.4 (aplikacja 1.1.0, tylko dla właściciela) · 9.12.2026
+Dokument towarzyszący: `KALORIO_specyfikacja_UI_UX.md` (wersja 2.3)
 Nazwa: **Kalorio**.
 
 ---
@@ -86,18 +86,20 @@ Na dania robione samemu, dla których nie znasz wartości.
 
 ### 4.4. Zestawy
 
-Zapisany posiłek, np. „Moje śniadanie”: nazwa i lista pozycji (produkt + ilość). Dodanie zestawu tworzy **osobne wpisy** dla każdej pozycji, więc każdą można potem poprawić. Zestaw można utworzyć z gotowego posiłku w dzienniku („Zapisz jako zestaw”).
+Kilka produktów jedzonych razem, np. „Moje śniadanie”: nazwa i lista pozycji (produkt + ilość). Dodanie zestawu tworzy **osobne wpisy** z bieżącą godziną dla każdej pozycji, więc każdą można potem poprawić. Zestaw można utworzyć w Produktach albo z wpisów dnia (menu „⋯” listy Posiłki → „Zapisz jako zestaw”; szybkie wpisy są pomijane).
 
 Różnica: **danie** to jedna rzecz z przepisu, którą je się na wagę (naleśniki, gulasz); **zestaw** to kilka osobnych rzeczy jedzonych razem (owsianka + skyr + banan).
 
 ### 4.5. Dziennik jedzenia
 
-- Cztery stałe posiłki: **Śniadanie, Obiad, Kolacja, Przekąski.**
-- Wpis z produktu: produkt (kopia wartości), ilość, posiłek, dzień.
-- **Szybki wpis:** nazwa (opcjonalnie), kcal, makro opcjonalnie. Na posiłek bez wagi, np. w restauracji.
-- Ilość: pole liczby oraz chipy „½ porcji / 1 porcja / 2 porcje” (gdy produkt ma porcję) i „100 g”. Kalorie i makro przeliczają się przy każdej zmianie.
-- „Kopiuj z wczoraj” przy pustym posiłku: kopiuje wpisy tego samego posiłku z poprzedniego dnia z wpisami.
-- Wpis można przenieść do innego posiłku i zmienić jego ilość.
+- **Od wersji 1.1 nie ma stałych posiłków.** Dzień to jedna lista „Posiłki” ułożona według **godziny** wpisu (w tygodniu i w weekend je się inaczej, więc sztywny podział nie pasował).
+- Wpis z produktu: produkt (kopia wartości), ilość, godzina, dzień.
+- **Szybki wpis:** nazwa (opcjonalnie), kcal, makro opcjonalnie, godzina. Na jedzenie bez wagi, np. w restauracji.
+- Godzina: przy nowym wpisie na dziś bieżąca („teraz”), zawsze do zmiany (np. śniadanie wpisane w południe).
+- Ilość: pole liczby oraz chipy porcji (gdy produkt ma porcję) i „100 g”. Przy porcji bez nazwy: „½ porcji / 1 porcja · 150 g / 2 porcje”; przy własnej nazwie: „½ · 75 g / 1 kubek · 150 g / 2 × · 300 g” (dowolnej nazwy nie da się poprawnie odmienić). Kalorie i makro przeliczają się przy każdej zmianie.
+- **„Kopiuj dzień” / „Kopiuj z innego dnia”** (nad listą): wybór jednego z wcześniejszych dni z wpisami (do 10 dni, najdalej 60 dni wstecz, z sumą kcal); wszystkie jego wpisy dochodzą do oglądanego dnia z tymi samymi godzinami.
+- Menu „⋯” listy (gdy są wpisy): „Zapisz jako zestaw”, „Kopiuj na dziś” (na innym dniu), „Usuń wszystkie wpisy z dnia” (z potwierdzeniem i „Cofnij”).
+- **Migracja z 1.0:** wpis bez godziny dostaje godzinę dodania, jeśli dodano go tego samego dnia, a inaczej typową godzinę posiłku (śniadanie 8:00, przekąski 16:00, obiad 13:00, kolacja 18:00). Stare kopie danych wczytują się tak samo.
 
 ### 4.6. Skaner kodów
 
@@ -126,12 +128,12 @@ Treningów się nie wpisuje. Fitify i tak trzyma ich historię, a kalorie spalon
 
 | Przypomnienie | Domyślnie | Kiedy |
 | --- | --- | --- |
-| Posiłki | wł., 9:00 / 14:00 / 19:00 (śniadanie, obiad, kolacja) | tylko gdy dany posiłek jest jeszcze pusty tego dnia |
-| Woda | wł., co 2 h od 10:00 do 20:00 | pomijane, gdy cel wody na dziś osiągnięty |
+| Jedzenie | wł., od 9:00 do 21:00, po 4 h bez wpisu | dziś: co 4 h od późniejszego z: początku okna, ostatniego wpisu (godzina jedzenia albo dodania); kolejne dni: 13:00, 17:00, 21:00. Treść: „Od 4 godzin nic nie wpisano.” Okno i liczba godzin (2–6) do zmiany |
+| Woda | wł., co 2 h od 10:00 do 20:00 | pomijane, gdy cel wody na dziś osiągnięty. Dziś z aktualnym stanem: „Pora na wodę – dziś 1,3 l z 3,5 l.” |
 | Ważenie | wł., poniedziałek 7:30 | gdy w tym tygodniu nie ma ważenia |
 | Kopia danych | wł., co 30 dni | jak w Kurniku |
 
-Plan na 14 dni do przodu, układany od nowa po każdym zapisie i otwarciu aplikacji. Warunki („pusty posiłek”, „cel osiągnięty”) sprawdza się dla dnia dzisiejszego; przyszłe dni planuje się bez warunku. Dotknięcie powiadomienia otwiera odpowiedni ekran (posiłek w „Dodaj”, Dziś, ważenie).
+Plan na 14 dni do przodu, układany od nowa po każdym zapisie i otwarciu aplikacji. Warunki („ostatni wpis”, „cel osiągnięty”) sprawdza się dla dnia dzisiejszego; przyszłe dni planuje się bez warunku. Dotknięcie powiadomienia otwiera odpowiedni ekran (Dodaj posiłek, Woda, Ważenie, Kopia danych).
 
 ### 4.11. Ustawienia
 
@@ -245,7 +247,11 @@ Profil przykładowy: mężczyzna, 35 lat, 196 cm, 95 kg, aktywność Lekka (1,37
 | 17 | Tempo z bilansu | 14 dni po (TDEE 2760 − zjedzone 2210) | ≈ −1,0 kg |
 | 18 | Trend | ważenia 95,0 / 94,6 / 94,8 w ostatnich 7 dniach | trend 94,8 kg |
 | 19 | Zamrożenie | zmiana kcal produktu po dodaniu wpisu | stary wpis bez zmian |
-| 20 | Kopiuj z wczoraj | wczoraj brak wpisów, przedwczoraj śniadanie 3 pozycje | kopiuje 3 pozycje z przedwczoraj |
+| 20 | Kopiuj z innego dnia | dziś 8.12; wpisy 6.12 (2) i 4.12 (1) | lista: 6.12 (317,7 kcal), 4.12; dziś się nie liczy |
 | 21 | Przelicznik | naleśnik 72 g: 180 kcal, B 5,4 g | 250 kcal/100 g, B 7,5 g/100 g, porcja 72 g |
 | 22 | Danie | mąka 200 g (340 kcal; B 10, W 71, T 1,2), mleko 2% 500 ml (50; 3,4 / 4,8 / 2), jajka 120 g (139; 12,5 / 0,7 / 9,7), olej 20 g (884; 0 / 0 / 100); masa gotowa 680 g | razem 1273,6 kcal → 187,3 kcal/100 g (B 7,6, W 24,5, T 6,5); naleśnik 72 g → „135 kcal”. Bez masy gotowej (840 g surowe): 151,6 kcal/100 g → 72 g „109 kcal” |
 | 23 | Zamrożenie dania | zmiana masy dania po wpisie | stary wpis bez zmian |
+| 24 | Godzina starego wpisu | obiad z 7.12 dodany 8.12 o 7:45; ten sam wpis dodany 8.12 dla 8.12 | 13:00; 07:45 |
+| 25 | Lista dnia | wpisy 13:30 i 08:10 | kolejność 08:10, 13:30 |
+| 26 | Przypomnienie o jedzeniu | okno 9–21, 4 h; ostatni wpis 14:20 / brak / 20:00 | 18:20 / 13:00, 17:00, 21:00 / brak |
+| 27 | Plan na dziś | wpis o 12:00 dodany 12:05, teraz 12:30 | pierwsze przypomnienie 16:05, jutro 3 przypomnienia |

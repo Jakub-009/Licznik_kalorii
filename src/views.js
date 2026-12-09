@@ -1,22 +1,25 @@
 // Ekrany główne: Dziś, Postępy, Produkty, Ustawienia, Kopia danych.
-import {addDays, ageAt, balanceChange14, isoDate, dayBalance, entryValues, matches, MEALS, trendAt, weekStart, weekSummary, weightChange14} from './calc.js';
-import {byId, copySource, currentConfig, daySummary, goalAt, live, loggedDays, settingsOf, sortedWeights, weightAt} from './model.js';
+import {addDays, ageAt, balanceChange14, isoDate, dayBalance, entryValues, legacyTime, matches, parseDate, trendAt, validDate, weekStart, weekSummary, weightChange14} from './calc.js';
+import {byId, copySources, currentConfig, daySummary, daysWithFood, goalAt, live, loggedDays, settingsOf, sortedWeights, weightAt} from './model.js';
 import {record} from './db.js';
 import {decodeBackup} from './backup.js';
 import {scanFlow} from './forms.js';
-import {chips, html, bindChips, onHold, progressBar} from '../ui/components.js';
+import {chips, html, bindChips, progressBar} from '../ui/components.js';
 import * as f from '../ui/format.js';
 import {icon, filledStar} from '../ui/icons.js';
 import {t} from '../ui/texts.js';
 
-// Ramka: ekran + pływający pasek nawigacji na ekranach głównych.
+// Ramka ekranu. Pasek nawigacji rysuje app.js (jest wspólny dla trzech zakładek).
 export function frame(screen, route) {
-  const nav = screen.tab ? `<nav class="nav" aria-label="Nawigacja">${['today', 'progress', 'products'].map(name => {
-    const current = name === screen.tab;
-    const iconName = {today:'house', progress:'chart', products:'apple'}[name];
-    return `<a href="#" data-tab="${name}" ${current ? 'aria-current="page"' : `aria-label="${t.tabs[name]}"`}>${icon(iconName)}<span class="label">${t.tabs[name]}</span></a>`;
-  }).join('')}</nav><div class="nav-fade"></div>` : '';
-  return `<div class="screen${screen.tab ? ' tabbed' : ''}" data-route="${html(route)}">${screen.html}</div>${nav}`;
+  return `<div class="screen${screen.tab ? ' tabbed' : ''}" data-route="${html(route)}">${screen.html}</div>`;
+}
+
+// Pigułka nawigacji: trzy równe pola, limonkowy wskaźnik przesuwa się pod ikonami (także razem z palcem).
+export const TAB_ICONS = {today:'house', progress:'chart', products:'apple'};
+export function nav(active) {
+  const names = Object.keys(TAB_ICONS);
+  return `<nav class="nav" aria-label="Nawigacja" style="--pos:${names.indexOf(active)}"><span class="ind" aria-hidden="true"></span>${names.map(name =>
+    `<a href="#" data-tab="${name}" ${name === active ? 'aria-current="page"' : ''}><span class="ic">${icon(TAB_ICONS[name])}</span><span class="label">${t.tabs[name]}</span></a>`).join('')}</nav><div class="nav-fade"></div>`;
 }
 
 export function missing() {
@@ -24,102 +27,144 @@ export function missing() {
 }
 
 const settingsButton = '<button class="ib" data-go="settings" aria-label="Ustawienia">' + icon('settings') + '</button>';
+const weekdayIndex = date => (parseDate(date).getUTCDay() + 6) % 7;
+
+// Tytuł dnia: Dziś, Wczoraj, nazwa dnia z ostatniego tygodnia, starsze – data.
+export function dayTitle(date, today) {
+  if (date === today) return 'Dziś';
+  if (date === addDays(today, -1)) return 'Wczoraj';
+  if (date > addDays(today, -7)) return t.weekdaysTitle[weekdayIndex(date)];
+  return f.dayMonth(date);
+}
+const dayLabel = (date, today) => date === addDays(today, -1) ? 'Wczoraj' : `${t.weekdaysTitle[weekdayIndex(date)]}, ${f.dayMonth(date)}`;
 
 // ───────────── Dziś ─────────────
-export function today(ctx, date = ctx.today) {
+function dayStrip(data, date, today) {
+  const start = weekStart(date);
+  const end = addDays(start, 6);
+  const logged = daysWithFood(data, start, end);
+  const cells = Array.from({length:7}, (_, i) => {
+    const day = addDays(start, i);
+    const future = day > today;
+    return `<button class="day${day === date ? ' on' : ''}${day === today ? ' is-today' : ''}" data-day="${day}" ${future ? 'disabled' : ''} aria-pressed="${day === date}"
+      aria-label="${html(t.weekdaysTitle[i] + ', ' + f.dayMonth(day))}"><span class="wd">${t.weekdaysShort[i]}</span><span class="num n">${Number(day.slice(8))}</span><i class="dot${logged.has(day) ? ' has' : ''}"></i></button>`;
+  }).join('');
+  return `<div class="days" data-noswipe><button class="visually-hidden" data-week="-1">Poprzedni tydzień</button>
+    <div class="days-row">${cells}</div>
+    <button class="visually-hidden" data-week="1" ${end >= today ? 'disabled' : ''}>Następny tydzień</button></div>`;
+}
+
+export function today(ctx, requested = ctx.today) {
   const {data} = ctx;
+  const date = validDate(requested) && requested <= ctx.today ? requested : ctx.today;
   const isToday = date === ctx.today;
   const day = daySummary(data, date);
   const goal = day.goal?.goal ?? 0;
   const eaten = day.total.kcal;
   const balance = dayBalance(goal, eaten);
   const targets = day.targets ?? {protein:0, carbs:0, fat:0};
-  const weekday = f.headingDate(date, ctx.today).split(',')[0];
+  const title = dayTitle(date, ctx.today);
 
-  const header = `<header class="top"><div class="grow"><div class="s">${isToday ? html(f.headingDate(date, ctx.today)) : html(weekday)}</div>
-      <h1 tabindex="-1">${isToday ? 'Dziś' : html(f.dayMonth(date))}</h1></div>
-    <button class="ib" data-go="today/${addDays(date, -1)}" aria-label="Poprzedni dzień">${icon('left')}</button>
-    <button class="ib" data-next aria-label="Następny dzień" ${isToday ? 'disabled' : ''}>${icon('right')}</button>
-    ${settingsButton}</header>`;
+  const header = `<header class="top"><h1 class="grow" tabindex="-1">${html(title)}</h1>
+    ${isToday ? '' : '<button class="today-btn" data-tab="today">Dziś</button>'}${settingsButton}</header>${dayStrip(data, date, ctx.today)}`;
 
   const hero = `<section class="hero${balance.over ? ' over' : ''}" aria-label="Kalorie dnia">
-    <div class="s label">${balance.over ? 'Ponad limit' : ''}</div>
-    <div style="display:flex;align-items:baseline;gap:10px"><span class="big n">${f.kcalNumber(balance.shown)}</span><span class="unit">${balance.over ? 'kcal ponad cel' : 'kcal zostało'}</span></div>
+    <div class="big-line"><span class="big n">${f.kcalNumber(balance.shown)}</span><span class="unit">${balance.over ? 'kcal ponad cel' : 'kcal zostało'}</span></div>
     ${progressBar(goal ? eaten / goal : 0)}
-    <div class="pair"><div><div class="v n">${f.kcalNumber(eaten)}</div><div class="s">Zjedzone</div></div>
-      <div><div class="v n">${f.kcalNumber(goal)}</div><div class="s">Cel</div></div></div></section>`;
+    <div class="pair2"><div><div class="v n">${f.kcal(eaten)}</div><div class="s">${isToday ? 'Ilość kalorii dzisiaj' : 'Ilość kalorii'}</div></div>
+      <div><div class="v n">${f.kcal(goal)}</div><div class="s">Docelowe zapotrzebowanie</div></div></div></section>`;
 
-  const macro = (value, target, name) => `<div class="card macro"><div class="v n">${f.number(Math.round(value))}</div>
+  const macro = (value, target, name) => `<div class="card macro"><div class="v n">${f.number(Math.round(value))} g</div>
     <div class="s n">z ${f.number(target)} g</div><div class="name">${name}</div>${progressBar(target ? value / target : 0, 'thin')}</div>`;
   const macros = `<section class="macros" aria-label="Makroskładniki">${macro(day.total.protein, targets.protein, 'Białko')}
     ${macro(day.total.carbs, targets.carbs, 'Węglowodany')}${macro(day.total.fat, targets.fat, 'Tłuszcz')}</section>
-    ${day.total.missingMacros ? `<p class="s" style="margin:-4px 4px 0">Makro bez ${f.counted(day.total.missingMacros, {one:'wpisu', few:'wpisów', many:'wpisów', other:'wpisu'})} (brak danych)</p>` : ''}`;
+    ${day.total.missingMacros ? `<p class="s" style="margin:-4px 4px 0">${f.counted(day.total.missingMacros, t.foodEntries)} bez makroskładników</p>` : ''}`;
 
   const water = `<section class="water" aria-label="Woda"><div class="line">${icon('drop', 'drop')}
     <div class="grow"><span class="v n">${f.water(day.water)}</span><span class="of n"> z ${f.water(day.waterGoal)}</span></div>
     <button class="pill-lime" data-go="water/${date}">${icon('plus', 'sm')}Dodaj</button></div>
     ${progressBar(day.waterGoal ? day.water / day.waterGoal : 0, 'track')}</section>`;
 
-  const meals = MEALS.map(meal => {
-    const rows = day.meals[meal];
-    const sum = rows.reduce((total, row) => total + entryValues(row).kcal, 0);
-    const canCopy = !rows.length && copySource(data, date, meal);
-    const head = `<div class="mh" data-meal="${meal}">${icon(t.mealIcons[meal])}<div class="grow"><span class="t name">${t.meals[meal]}</span>${rows.length
-      ? `<span class="s n">  ·  ${f.kcal(sum)}</span>` : ''}</div>${canCopy ? `<button class="link" data-copy="${meal}">Kopiuj z ${canCopy.date === addDays(date, -1) ? 'wczoraj' : html(f.shortDate(canCopy.date))}</button>` : ''}
-      <button class="add" data-go="add/${meal}/${date}" aria-label="Dodaj ${t.mealsTo[meal]}">${icon('plus')}</button></div>`;
-    const list = rows.map(row => {
-      const value = entryValues(row).kcal;
-      const sub = row.quick ? 'Szybki wpis' : f.amount(row.amount, row.unit);
-      return `<button class="row entry" data-go="entry/${row.id}"><div class="grow"><div class="t">${html(row.name || 'Szybki wpis')}</div><div class="s n">${html(sub)}</div></div>
-        <div class="right kc n">${f.kcalNumber(value)} <small>kcal</small></div></button>`;
-    }).join('');
-    return `<section class="card meal" aria-label="${t.meals[meal]}">${head}${list}</section>`;
+  const rows = day.entries;
+  const canCopy = copySources(data, date, 1).length > 0;
+  const copyLink = canCopy ? `<button class="link" data-copy>${rows.length ? 'Kopiuj dzień' : 'Kopiuj z innego dnia'}</button>` : '';
+  const list = rows.map(row => {
+    const sub = row.quick ? 'Szybki wpis' : f.amount(row.amount, row.unit);
+    return `<button class="row entry" data-go="entry/${row.id}"><span class="time s n">${html(legacyTime(row))}</span><div class="grow"><div class="t">${html(row.name || 'Szybki wpis')}</div><div class="s n">${html(sub)}</div></div>
+      <div class="right kc n">${f.kcalNumber(entryValues(row).kcal)} <small>kcal</small></div></button>`;
   }).join('');
+  const meals = `<section class="card meals" aria-label="Posiłki"><div class="mh"><span class="t name grow">Posiłki</span>${copyLink}
+      ${rows.length ? `<button class="ib more" data-menu aria-label="Więcej">${icon('more')}</button><button class="add" data-go="add/${date}" aria-label="Dodaj posiłek">${icon('plus')}</button>` : ''}</div>
+    ${rows.length ? list : `<div class="first-add"><button class="sec-btn dark" data-go="add/${date}">${icon('plus', 'sm')}Dodaj posiłek</button></div>`}</section>`;
 
-  const backToday = isToday ? '' : `<div><button class="back-today" data-tab="today">Wróć do dziś</button></div>`;
   return {
-    title: isToday ? 'Dziś' : f.dayMonth(date), tab:'today',
-    html: `${header}<main>${backToday}${hero}${macros}${water}${meals}</main>`,
+    title, tab:'today',
+    html: `${header}<main>${hero}${macros}${water}${meals}</main>`,
     mount(root) {
-      root.querySelector('[data-next]')?.addEventListener('click', () => {
-        const next = addDays(date, 1);
-        if (next >= ctx.today) ctx.tab('today'); else ctx.replace('today/' + next);
+      const show = value => { if (value === ctx.today) ctx.tab('today'); else ctx.replace('today/' + value); };
+      root.querySelector('.days-row').addEventListener('click', event => {
+        const button = event.target.closest('[data-day]');
+        if (button && !button.disabled && button.dataset.day !== date) show(button.dataset.day);
       });
-      for (const button of root.querySelectorAll('[data-copy]')) button.addEventListener('click', () => copyMeal(ctx, date, button.dataset.copy));
-      for (const head of root.querySelectorAll('.mh[data-meal]')) onHold(head, () => mealMenu(ctx, date, head.dataset.meal));
+      const shiftWeek = weeks => {
+        const target = addDays(date, weeks * 7);
+        if (weeks > 0 && weekStart(target) > weekStart(ctx.today)) return;
+        show(target > ctx.today ? ctx.today : target);
+      };
+      for (const button of root.querySelectorAll('[data-week]')) button.addEventListener('click', () => shiftWeek(Number(button.dataset.week)));
+      // Przesunięcie paska dni palcem zmienia tydzień.
+      const strip = root.querySelector('.days');
+      let startX = null, startY = 0;
+      strip.addEventListener('touchstart', event => { startX = event.touches[0].clientX; startY = event.touches[0].clientY; }, {passive:true});
+      strip.addEventListener('touchend', event => {
+        if (startX == null) return;
+        const dx = event.changedTouches[0].clientX - startX;
+        const dy = event.changedTouches[0].clientY - startY;
+        startX = null;
+        if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) shiftWeek(dx > 0 ? -1 : 1);
+      });
+      root.querySelector('[data-copy]')?.addEventListener('click', () => copyDay(ctx, date));
+      root.querySelector('[data-menu]')?.addEventListener('click', () => dayMenu(ctx, date));
     },
   };
 }
 
-function copyRows(next, rows, date, meal) {
+function copyRows(next, rows, date) {
   for (const row of rows) {
-    const {id, createdAt, updatedAt, ...rest} = row;
-    next.food.push(record({...rest, date, meal}));
+    const {id, createdAt, updatedAt, meal, ...rest} = row;
+    next.food.push(record({...rest, time:legacyTime(row), date}));
   }
 }
 
-function copyMeal(ctx, date, meal) {
-  const source = copySource(ctx.data, date, meal);
+async function copyDay(ctx, date) {
+  const sources = copySources(ctx.data, date);
+  if (!sources.length) return;
+  const choice = await ctx.choose('Kopiuj z innego dnia', sources.map(source => ({value:source.date,
+    label:`${dayLabel(source.date, ctx.today)} · ${f.kcal(source.kcal)}`})));
+  const source = sources.find(item => item.date === choice);
   if (!source) return;
-  ctx.commit(next => copyRows(next, source.rows, date, meal), {then:'stay', message:'Skopiowano'});
+  ctx.commit(next => copyRows(next, source.rows, date), {then:'stay', message:'Skopiowano ' + f.counted(source.rows.length, t.foodEntries)});
 }
 
-async function mealMenu(ctx, date, meal) {
-  const rows = daySummary(ctx.data, date).meals[meal];
+async function dayMenu(ctx, date) {
+  const rows = daySummary(ctx.data, date).entries;
   if (!rows.length) return;
   const options = [{value:'set', label:'Zapisz jako zestaw'}];
   if (date !== ctx.today) options.push({value:'today', label:'Kopiuj na dziś'});
-  options.push({value:'clear', label:'Usuń wszystkie wpisy z posiłku'});
-  const choice = await ctx.choose(t.meals[meal], options);
+  options.push({value:'clear', label:'Usuń wszystkie wpisy z dnia'});
+  const choice = await ctx.choose(dayTitle(date, ctx.today), options);
   if (choice === 'set') {
-    const name = await ctx.ask('Nowy zestaw', 'Nazwa zestawu', t.meals[meal]);
+    const products = rows.filter(row => !row.quick);
+    if (!products.length) { ctx.notify('Szybkich wpisów nie da się zapisać w zestawie.'); return; }
+    const name = await ctx.ask('Nowy zestaw', 'Nazwa zestawu');
     if (!name) return;
     ctx.commit(next => {
-      next.sets.push(record({name, items:rows.filter(row => !row.quick).map(row => ({productId:row.productId, name:row.name, unit:row.unit, amount:row.amount, per100:{...row.per100}}))}));
+      next.sets.push(record({name, items:products.map(row => ({productId:row.productId, name:row.name, unit:row.unit, amount:row.amount, per100:{...row.per100}}))}));
     }, {then:'stay', message:'Zapisano zestaw'});
   } else if (choice === 'today') {
-    ctx.commit(next => copyRows(next, rows, ctx.today, meal), {then:'stay', message:'Skopiowano na dziś'});
+    ctx.commit(next => copyRows(next, rows, ctx.today), {then:'stay', message:'Skopiowano na dziś'});
   } else if (choice === 'clear') {
+    if (!await ctx.confirm('Usunąć wszystkie wpisy?', f.counted(rows.length, t.foodEntries) + ' z dnia ' + f.dayMonth(date) + '.', 'Usuń')) return;
     ctx.commit(next => { for (const row of next.food) if (rows.some(item => item.id === row.id)) row.deleted = true; }, {then:'stay', message:t.deleted});
   }
 }
@@ -146,10 +191,10 @@ export function progress(ctx, offsetText = '0') {
   }).join('');
   const over = week.balance < 0;
   const stats = week.finished
-    ? `<div><div class="n b${over ? ' warn' : ''}" style="font-size:18px">${week.logged ? f.kcalNumber(Math.abs(week.balance)) : '–'}</div><div class="s">${over ? 'Ponad limit kcal' : 'Zapas kcal'}</div></div>
-       <div><div class="n b" style="font-size:18px">${week.average == null ? '–' : f.kcalNumber(week.average)}</div><div class="s">Średnio kcal</div></div>
+    ? `<div><div class="n b${over ? ' warn' : ''}" style="font-size:18px">${week.logged ? f.kcalNumber(Math.abs(week.balance)) : '–'}</div><div class="s">${over ? 'Powyżej celu (kcal)' : 'Poniżej celu (kcal)'}</div></div>
+       <div><div class="n b" style="font-size:18px">${week.average == null ? '–' : f.kcalNumber(week.average)}</div><div class="s">Średnio dziennie (kcal)</div></div>
        <div><div class="n b" style="font-size:18px">${week.logged} z ${week.finished}</div><div class="s">Dni z wpisami</div></div>`
-    : '<p class="s" style="grid-column:1/-1">Podsumowanie pojawi się po pierwszym zakończonym dniu tygodnia.</p>';
+    : '<p class="s" style="grid-column:1/-1">Podsumowanie od jutra – liczą się tylko zakończone dni.</p>';
 
   const weights = sortedWeights(data);
   const trend = trendAt(weights, ctx.today);
@@ -172,17 +217,17 @@ export function progress(ctx, offsetText = '0') {
   }
   const weightCard = `<section class="card" style="padding:18px">
     ${latest ? `<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px"><div><div class="n b" style="font-size:30px;line-height:36px">${f.kg(trend ?? latest.kg)}</div>
-      <div class="s">${trend != null ? 'Trend · ostatnie ważenie ' + f.kg(latest.kg) : 'Ostatnie ważenie ' + html(f.shortDate(latest.date))}</div></div>
+      <div class="s">${trend != null ? 'Średnia z 7 dni · ostatnie ważenie ' + f.kg(latest.kg) : 'Ostatnie ważenie ' + html(f.shortDate(latest.date))}</div></div>
       ${change != null ? `<span class="badge n" style="margin-bottom:22px">${f.signedKg(change)}</span>` : ''}</div>${chart}`
-      : '<p class="s">Nie ma jeszcze ważeń.</p>'}
+      : '<p class="s">Brak ważeń.</p>'}
     <button class="sec-btn raised" data-go="weigh" style="margin-top:14px;width:100%">${icon('scale', 'sm')}Dodaj ważenie</button></section>`;
   const tempo = `<section class="inv-card"><div class="s" style="margin-bottom:8px">Ostatnie 14 dni</div>
-    <div class="grid2"><div><div class="n b" style="font-size:20px;line-height:28px">${change != null ? f.signedKg(change) : '–'}</div><div class="s">Waga (trend)</div></div>
-    <div><div class="n b" style="font-size:20px;line-height:28px;color:var(--lime)">${balance14 ? '≈ ' + f.signedKg(balance14.kg) : '–'}</div><div class="s">Z bilansu${balance14 ? ' · ' + f.counted(balance14.logged, {one:'dzień', few:'dni', many:'dni', other:'dnia'}) : ''}</div></div></div></section>`;
+    <div class="grid2"><div><div class="n b" style="font-size:20px;line-height:28px">${change != null ? f.signedKg(change) : '–'}</div><div class="s">Zmiana wagi</div></div>
+    <div><div class="n b" style="font-size:20px;line-height:28px;color:var(--lime)">${balance14 ? '≈ ' + f.signedKg(balance14.kg) : '–'}</div><div class="s">Wynika z kalorii${balance14 ? ' · ' + f.counted(balance14.logged, t.days) : ''}</div></div></div></section>`;
 
   return {
     title:'Postępy', tab:'progress',
-    html:`<header class="top"><div class="grow"><div class="s">Tydzień i waga</div><h1 tabindex="-1">Postępy</h1></div>${settingsButton}</header>
+    html:`<header class="top"><h1 class="grow" tabindex="-1">Postępy</h1>${settingsButton}</header>
     <main><section class="card" style="padding:12px 18px 20px">
       <div style="display:flex;align-items:center;margin:0 -10px 10px"><button class="ib" data-week="${offset - 1}" aria-label="Poprzedni tydzień">${icon('left')}</button>
       <div class="grow b" style="text-align:center">${html(f.weekRange(start, end))}</div>
@@ -204,12 +249,12 @@ export function productRow(product, {go, sub, right} = {}) {
     ? 'Danie · ' + f.counted(product.dish?.ingredients?.length ?? 0, t.ingredients)
     : [product.brand, product.portion ? `${product.portion.name} · ${f.amount(product.portion.size, product.unit)}` : ''].filter(Boolean).join(' · ');
   return `<li><button class="row" style="min-height:56px" data-go="${html(go)}"><div class="grow"><div class="t" style="display:flex;align-items:center;gap:6px">${html(product.name)}${product.favorite ? filledStar : ''}</div>
-    <div class="s">${html(sub ?? defaultSub)}</div></div><div class="right"><div class="t n b">${right ?? kcal100}</div><div class="s">${right ? 'kcal' : 'kcal/100 ' + product.unit}</div></div></button></li>`;
+    <div class="s">${html(sub ?? defaultSub)}</div></div><div class="right"><div class="t n b">${right ?? kcal100}</div><div class="s">${right ? 'kcal' : 'kcal w 100 ' + product.unit}</div></div></button></li>`;
 }
 export function setRow(set, go) {
   const kcal = set.items.reduce((sum, item) => sum + item.per100.kcal * item.amount / 100, 0);
   return `<li><button class="row" style="min-height:56px" data-go="${html(go)}"><div class="grow"><div class="t">${html(set.name)}</div>
-    <div class="s">Zestaw · ${f.counted(set.items.length, t.entries)}</div></div><div class="right"><div class="t n b">${f.kcalNumber(kcal)}</div><div class="s">kcal</div></div></button></li>`;
+    <div class="s">Zestaw · ${f.counted(set.items.length, t.products)}</div></div><div class="right"><div class="t n b">${f.kcalNumber(kcal)}</div><div class="s">kcal</div></div></button></li>`;
 }
 
 export function products(ctx, filter = 'products') {
@@ -219,21 +264,21 @@ export function products(ctx, filter = 'products') {
     const all = live(data.products).sort((a, b) => a.name.localeCompare(b.name, 'pl'));
     if (filter === 'sets') {
       const sets = live(data.sets).filter(row => !query || matches(query, row.name)).sort((a, b) => a.name.localeCompare(b.name, 'pl'));
-      return sets.length ? sets.map(row => setRow(row, 'set/' + row.id)).join('') : '<li class="empty">Zestawy zapiszesz z posiłku w Dziś (przytrzymaj nazwę posiłku) albo tutaj.</li>';
+      return sets.length ? sets.map(row => setRow(row, 'set/' + row.id)).join('') : `<li class="empty">${query ? 'Nic nie znaleziono.' : 'Brak zestawów.'}</li>`;
     }
     const rows = all.filter(row => (filter === 'dishes') === (row.source === 'dish') && (!query || matches(query, row.name, row.brand)));
-    if (!rows.length) return `<li class="empty">${query ? 'Nic nie znaleziono.' : filter === 'dishes' ? 'Danie to własny przepis: składniki i masa po przygotowaniu.' : 'Nie ma jeszcze produktów. Zeskanuj kod albo dodaj produkt.'}</li>`;
+    if (!rows.length) return `<li class="empty">${query ? 'Nic nie znaleziono.' : filter === 'dishes' ? 'Brak dań. Danie to własny przepis liczony ze składników.' : 'Brak produktów. Zeskanuj kod albo dodaj nowy.'}</li>`;
     return rows.map(row => productRow(row, {go: row.source === 'dish' ? 'dish/' + row.id : 'product/' + row.id + '/list'})).join('');
   };
   const newLabel = {products:'Nowy produkt', dishes:'Nowe danie', sets:'Nowy zestaw'}[filter];
   const newRoute = {products:'product/new/list', dishes:'dish/new', sets:'set/new'}[filter];
   return {
     title:'Produkty', tab:'products',
-    html:`<header class="top"><div class="grow"><div class="s">Twoja baza</div><h1 tabindex="-1">Produkty</h1></div>${settingsButton}</header>
+    html:`<header class="top"><h1 class="grow" tabindex="-1">Produkty</h1>${settingsButton}</header>
     <main><label class="search">${icon('search', '', 'color:var(--muted)')}<input type="search" placeholder="Szukaj" aria-label="Szukaj" value="${html(productsQuery)}" autocomplete="off">
       <button class="ib scan" data-scan aria-label="Skanuj kod">${icon('scan')}</button></label>
       ${chips('filter', [{value:'products', label:'Produkty'}, {value:'dishes', label:'Dania'}, {value:'sets', label:'Zestawy'}], filter)}
-      <ul class="list" style="list-style:none;margin:0 -16px;padding:0">${list()}</ul>
+      <ul class="list">${list()}</ul>
       <button class="sec-btn dark" data-go="${newRoute}">${icon('plus', 'sm')}${newLabel}</button></main>`,
     mount(root) {
       const input = root.querySelector('input[type="search"]');
@@ -254,10 +299,10 @@ export function settings(ctx) {
   const row = (label, sub, go, extra = '') => `<button class="row" style="min-height:56px;padding-right:10px" ${go ? `data-go="${go}"` : ''} ${extra}>
     <div class="grow"><div class="t">${html(label)}</div><div class="s n">${html(sub)}</div></div>${icon('right', 'sm', 'color:var(--muted)')}</button>`;
   const age = config ? ageAt(config.profile.birth, ctx.today) : 0;
-  const planText = !config ? '' : config.plan.direction === 'keep' ? 'Utrzymuję wagę' : `${t.direction[config.plan.direction]} ${f.number(config.plan.rate, 2)} kg/tydz.`;
-  const reminderText = [reminders.meals.on && 'posiłki', reminders.water.on && 'woda', reminders.weigh.on && 'ważenie', reminders.backup.on && 'kopia'].filter(Boolean).join(' · ') || 'wyłączone';
+  const planText = !config ? '' : config.plan.direction === 'keep' ? 'Utrzymuję wagę' : `${t.direction[config.plan.direction]} ${f.number(config.plan.rate, 2)} kg tygodniowo`;
+  const reminderText = [reminders.meals.on && 'jedzenie', reminders.water.on && 'woda', reminders.weigh.on && 'ważenie', reminders.backup.on && 'kopia'].filter(Boolean).join(', ').replace(/^./, c => c.toUpperCase()) || 'Wyłączone';
   const update = ctx.native.updateInfo(ctx.version);
-  const themeName = {auto:'Auto (jak telefon)', light:'Jasny', dark:'Ciemny'}[ctx.native.theme()];
+  const themeName = {auto:'Jak w telefonie', light:'Jasny', dark:'Ciemny'}[ctx.native.theme()];
   return {
     title:'Ustawienia',
     html:`<header class="bar"><button class="ib" data-back aria-label="Wróć">${icon('back')}</button><h1 tabindex="-1">Ustawienia</h1></header>
@@ -265,32 +310,32 @@ export function settings(ctx) {
       ${update ? `<a class="banner" href="${html(update.url)}" target="_blank" rel="noopener">${icon('refresh', 'sm')}<span class="grow">Nowa wersja ${html(update.version)} – pobierz z GitHuba</span></a>` : ''}
       <section class="inv-card" style="display:flex;align-items:flex-start;gap:8px;padding-right:12px"><div class="grow"><div class="s">Cel dzienny</div>
         <div class="n b" style="font-size:32px;line-height:40px">${goal ? f.kcalNumber(goal.goal) : '–'} <span style="font-size:18px;font-weight:400" class="s">kcal</span></div>
-        <div class="s n">${goal?.manual ? 'Ustawiony ręcznie' : html(planText)}${goal ? ' · zapotrzebowanie ' + f.kcalNumber(goal.tdee) : ''}</div></div>
+        <div class="s n">${goal?.manual ? 'Cel wpisany ręcznie' : html(planText)}${goal ? ' · zapotrzebowanie ' + f.kcal(goal.tdee) : ''}</div></div>
         <button class="pill-lime" data-go="goal" style="padding:0 14px">Zmień</button></section>
       <section class="card">${row('Profil', config ? `${t.sex[config.profile.sex]} · ${f.counted(age, t.years)} · ${config.profile.height} cm${weight ? ' · ' + f.kg(weight) : ''}` : '', 'goal')}
         ${row('Aktywność', config ? t.activity[config.activity].join(' · ') : '', 'goal')}</section>
-      <section class="card">${row('Makro', config ? `Białko ${f.number(config.macros.proteinPerKg, 1)} g/kg · tłuszcz ${config.macros.fatPercent}%` : '', 'macros')}
-        ${row('Woda', 'Cel ' + f.water(daySummary(data, ctx.today).waterGoal) + (config?.waterGoal ? ' (ręcznie)' : ''), 'water-goal')}
+      <section class="card">${row('Makroskładniki', config ? `Białko ${f.number(config.macros.proteinPerKg, 1)} g na kg · tłuszcz ${config.macros.fatPercent}% kalorii` : '', 'macros')}
+        ${row('Woda', 'Cel ' + f.water(daySummary(data, ctx.today).waterGoal) + (config?.waterGoal ? ' · wpisany ręcznie' : ''), 'water-goal')}
         ${row('Przypomnienia', reminderText, 'reminders')}
         ${row('Motyw', themeName, '', 'data-theme-pick')}
-        ${row('Kopia danych', settingsOf(data).lastExport ? 'Ostatnia ' + f.shortDate(settingsOf(data).lastExport) : 'Jeszcze nie było kopii', 'backup')}
-        ${ctx.native.canCheckUpdates() ? row('Aktualizacja', update ? `Jest wersja ${update.version} – dotknij, aby pobrać` : updateChecked(ctx), '', 'data-update') : ''}</section>
+        ${row('Kopia danych', settingsOf(data).lastExport ? 'Ostatnia ' + f.shortDate(settingsOf(data).lastExport) : 'Brak kopii', 'backup')}
+        ${ctx.native.canCheckUpdates() ? row('Aktualizacja', update ? `Nowa wersja ${update.version} – dotknij, aby pobrać` : updateChecked(ctx), '', 'data-update') : ''}</section>
       <p class="s n" style="text-align:center">Wersja ${ctx.version}${ctx.native.BUILD ? ' (' + ctx.native.BUILD + ')' : ''}</p></main>`,
     mount(root) {
       root.querySelector('[data-update]')?.addEventListener('click', async () => {
         if (update) { window.open(update.url, '_blank'); return; }
-        ctx.notify('Sprawdzam…');
+        ctx.notify('Sprawdzanie…');
         try {
           await ctx.native.checkUpdate({force:true});
           const found = ctx.native.updateInfo(ctx.version);
-          ctx.notify(found ? `Jest nowa wersja ${found.version}` : 'Masz najnowszą wersję');
+          ctx.notify(found ? `Nowa wersja ${found.version}` : 'Masz aktualną wersję');
         } catch {
-          ctx.notify('Nie udało się sprawdzić. Brak internetu?');
+          ctx.notify('Nie udało się sprawdzić – brak internetu.');
         }
         ctx.rerender();
       });
       root.querySelector('[data-theme-pick]').addEventListener('click', async () => {
-        const value = await ctx.choose('Motyw', [{value:'auto', label:'Auto (jak telefon)'}, {value:'light', label:'Jasny'}, {value:'dark', label:'Ciemny'}]);
+        const value = await ctx.choose('Motyw', [{value:'auto', label:'Jak w telefonie'}, {value:'light', label:'Jasny'}, {value:'dark', label:'Ciemny'}]);
         if (value) { ctx.native.setTheme(value); ctx.rerender(); }
       });
     },
@@ -301,7 +346,7 @@ function updateChecked(ctx) {
   const checked = ctx.native.deviceState().update?.checked;
   if (!checked) return 'Dotknij, aby sprawdzić';
   const date = new Date(checked);
-  return `Najnowsza · sprawdzono ${f.shortDate(isoDate(date))} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+  return `Aktualna wersja · sprawdzono ${f.shortDate(isoDate(date))}, ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 }
 
 // ───────────── Kopia danych ─────────────
@@ -311,12 +356,12 @@ export function backup(ctx) {
   return {
     title:'Kopia danych',
     html:`<header class="bar"><button class="ib" data-back aria-label="Wróć">${icon('back')}</button><h1 tabindex="-1">Kopia danych</h1></header>
-    <main><section class="card" style="padding:18px"><p class="t">Kopia to jeden plik ze wszystkimi danymi. Zapisz go poza telefonem (Dysk, mail), żeby nie stracić danych.</p>
-      <p class="s" style="margin-top:8px">${last ? 'Ostatnia kopia: ' + html(f.shortDate(last)) : 'Jeszcze nie było kopii.'}</p>
+    <main><section class="card" style="padding:18px"><p class="t">Kopia to jeden plik ze wszystkimi danymi. Trzymaj go poza telefonem, np. na Dysku.</p>
+      <p class="s" style="margin-top:8px">${last ? 'Ostatnia kopia: ' + html(f.shortDate(last)) : 'Brak kopii.'}</p>
       <button class="main-btn" data-export style="margin-top:16px">Zrób kopię</button>
       <label class="sec-btn raised" style="margin-top:10px">Wczytaj kopię<input type="file" accept="application/json,.json" data-import hidden></label></section>
-      ${ctx.native.isNative() ? `<section class="card" style="padding:18px"><p class="t b">Kopia automatyczna</p><p class="s" style="margin-top:4px">Co 7 dni do folderu Dokumenty/Kalorio w telefonie (4 ostatnie pliki). Nie chroni przed zgubieniem telefonu.</p>
-        <p class="s" style="margin-top:8px">${auto?.ok ? 'Ostatnia: ' + html(f.shortDate(auto.last)) : auto ? 'Nie udało się zapisać kopii automatycznej.' : 'Jeszcze nie było.'}</p></section>` : ''}</main>`,
+      ${ctx.native.isNative() ? `<section class="card" style="padding:18px"><p class="t b">Kopia automatyczna</p><p class="s" style="margin-top:4px">Co 7 dni do Dokumenty/Kalorio, zostają 4 ostatnie. Nie chroni przed utratą telefonu.</p>
+        <p class="s" style="margin-top:8px">${auto?.ok ? 'Ostatnia: ' + html(f.shortDate(auto.last)) : auto ? 'Nie udało się zapisać kopii automatycznej.' : 'Brak kopii.'}</p></section>` : ''}</main>`,
     mount(root) {
       root.querySelector('[data-export]').addEventListener('click', () => ctx.exportBackup());
       root.querySelector('[data-import]').addEventListener('change', async event => {

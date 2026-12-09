@@ -1,10 +1,10 @@
 // Kopia danych: jeden plik JSON. Wczytanie sprawdza strukturę, żeby zły plik nie zepsuł danych.
 import {normalizeData, stores} from './db.js';
-import {validDate} from './calc.js';
+import {validDate, validTime} from './calc.js';
 
 const FORMAT = 'kalorio-backup';
 const VERSION = 1;
-export const BAD_BACKUP = 'To nie jest plik kopii Kalorii albo jest uszkodzony.';
+export const BAD_BACKUP = 'Ten plik nie jest kopią Kalorio albo jest uszkodzony.';
 
 export function encodeBackup(data, today, {auto = false} = {}) {
   const saved = structuredClone(data);
@@ -36,7 +36,7 @@ export function decodeBackup(raw) {
   }
   check(data.settings.length === 1 && Array.isArray(data.settings[0].history));
   check(data.products.every(row => isText(row.name, 80) && ['g', 'ml'].includes(row.unit) && per100(row.per100)));
-  check(data.food.every(row => validDate(row.date) && ['breakfast', 'lunch', 'dinner', 'snacks'].includes(row.meal) &&
+  check(data.food.every(row => validDate(row.date) && (validTime(row.time) || ['breakfast', 'lunch', 'dinner', 'snacks'].includes(row.meal)) &&
     (row.quick ? isNumber(row.kcal, 0, 50000) : isNumber(row.amount, 0, 100000) && per100(row.per100))));
   check(data.water.every(row => validDate(row.date) && isNumber(row.ml, 1, 10000)));
   check(data.weights.every(row => validDate(row.date) && isNumber(row.kg, 20, 400)));

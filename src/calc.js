@@ -122,6 +122,21 @@ export function defaultMeal(hour) {
   return 'snacks';
 }
 
+// ───────────── godzina wpisu (wersja 1.1: jedna lista zamiast posiłków) ─────────────
+export const validTime = value => typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+export const clockText = (date = new Date()) => String(date.getHours()).padStart(2, '0') + ':' + String(date.getMinutes()).padStart(2, '0');
+export const minutesOf = time => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+export const timeFromMinutes = minutes => String(Math.floor(minutes / 60)).padStart(2, '0') + ':' + String(minutes % 60).padStart(2, '0');
+const MEAL_TIMES = {breakfast:'08:00', lunch:'13:00', dinner:'18:00', snacks:'16:00'};
+
+// Wpisy z wersji 1.0 nie mają godziny: godzina dodania, jeśli wpis dodano tego samego dnia, inaczej typowa godzina posiłku.
+export function legacyTime(row) {
+  if (validTime(row.time)) return row.time;
+  const created = row.createdAt ? new Date(row.createdAt) : null;
+  if (created && !Number.isNaN(created.getTime()) && isoDate(created) === row.date) return clockText(created);
+  return MEAL_TIMES[row.meal] ?? '12:00';
+}
+
 // ───────────── 7.5 tydzień, trend, tempo ─────────────
 // days: Map data → {eaten, goal, tdee} tylko dla dni z wpisami jedzenia. Zakończone dni = przed dzisiaj.
 export function weekSummary(start, days, today) {

@@ -1,5 +1,5 @@
 // Dane aplikacji widziane „po ludzku”: cel w danym dniu, wpisy dnia, tydzień. Czyste funkcje (bez DOM i bazy).
-import {addDays, goalFor, macroTargets, MEALS, sumEntries, waterGoal} from './calc.js';
+import {addDays, goalFor, legacyTime, macroTargets, sumEntries, waterGoal} from './calc.js';
 
 export const live = rows => rows.filter(row => !row.deleted);
 export const byId = (rows, id) => rows.find(row => row.id === id && !row.deleted) ?? null;
@@ -52,18 +52,18 @@ export function waterGoalAt(data, date) {
   return weight ? waterGoal(weight) : 2500;
 }
 
+// Wpisy dnia od najwcześniejszej godziny.
 export const foodOn = (data, date) => live(data.food).filter(row => row.date === date)
-  .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  .sort((a, b) => legacyTime(a).localeCompare(legacyTime(b)) || a.createdAt.localeCompare(b.createdAt));
 export const waterOn = (data, date) => live(data.water).filter(row => row.date === date)
   .sort((a, b) => a.time.localeCompare(b.time) || a.createdAt.localeCompare(b.createdAt));
 
 export function daySummary(data, date) {
   const entries = foodOn(data, date);
-  const meals = Object.fromEntries(MEALS.map(meal => [meal, entries.filter(row => row.meal === meal)]));
   const total = sumEntries(entries);
   const goal = goalAt(data, date);
   const water = waterOn(data, date).reduce((sum, row) => sum + row.ml, 0);
-  return {date, entries, meals, total, goal, targets:macroTargetsAt(data, date), water, waterGoal:waterGoalAt(data, date)};
+  return {date, entries, total, goal, targets:macroTargetsAt(data, date), water, waterGoal:waterGoalAt(data, date)};
 }
 
 // Dni z wpisami jedzenia: data → {eaten, goal, tdee}.
@@ -81,14 +81,20 @@ export function loggedDays(data) {
   return days;
 }
 
-// „Kopiuj z wczoraj”: ostatni wcześniejszy dzień, w którym ten posiłek miał wpisy (najdalej 60 dni wstecz).
-export function copySource(data, date, meal) {
-  for (let i = 1; i <= 60; i += 1) {
+// „Kopiuj z innego dnia”: wcześniejsze dni z wpisami (najdalej 60 dni wstecz, najwyżej 10), od najnowszego.
+export function copySources(data, date, limit = 10) {
+  const result = [];
+  for (let i = 1; i <= 60 && result.length < limit; i += 1) {
     const day = addDays(date, -i);
-    const rows = foodOn(data, day).filter(row => row.meal === meal);
-    if (rows.length) return {date:day, rows};
+    const rows = foodOn(data, day);
+    if (rows.length) result.push({date:day, rows, kcal:sumEntries(rows).kcal});
   }
-  return null;
+  return result;
+}
+
+// Dni z wpisami jedzenia (kropki na pasku dni).
+export function daysWithFood(data, from, to) {
+  return new Set(live(data.food).filter(row => row.date >= from && row.date <= to).map(row => row.date));
 }
 
 // Ostatnio używane produkty (do listy „Ostatnie”): od najnowszego wpisu, bez powtórzeń.
@@ -130,9 +136,9 @@ export function lastWater(data) {
 }
 
 // Wpis do dziennika z produktu: kopia wartości z chwili dodania (zasada 3.2).
-export function entryFromProduct(product, amount, meal, date) {
+export function entryFromProduct(product, amount, time, date) {
   return {
-    date, meal, productId:product.id, name:product.name, brand:product.brand ?? '', unit:product.unit,
+    date, time, productId:product.id, name:product.name, brand:product.brand ?? '', unit:product.unit,
     amount, per100:{...product.per100}, quick:false,
   };
 }
