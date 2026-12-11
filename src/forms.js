@@ -1,7 +1,7 @@
 // Formularze i arkusze: Dodaj, Ilość, wpis, szybki wpis, produkt, danie, zestaw, wybór składnika, woda, ważenie, cel, makro,
 // przypomnienia, kreator pierwszego uruchomienia.
-import {ACTIVITY, ageAt, clockText, dishPer100, entryValues, goalFor, legacyTime, macroTargets, matches, MEALS, per100FromAmount, suspiciousValues, validDate, validTime, waterGoal} from './calc.js';
-import {byId, currentConfig, daySummary, entryFromProduct, frequentWater, lastAmount, lastWater, live, recentProducts, settingsOf, sortedWeights, waterOn, weightAt} from './model.js';
+import {ACTIVITY, ageAt, clockText, dishPer100, pieceSize, toPieces, entryValues, goalFor, legacyTime, macroTargets, matches, MEALS, per100FromAmount, suspiciousValues, validDate, validTime, waterGoal} from './calc.js';
+import {byId, currentConfig, daySummary, entryFromProduct, frequentWater, lastUse, lastWater, live, recentProducts, settingsOf, sortedWeights, waterOn, weightAt} from './model.js';
 import {record} from './db.js';
 import {lookupBarcode} from './off.js';
 import {productRow, setRow} from './views.js';
@@ -55,11 +55,66 @@ export async function scanFlow(ctx, purpose) {
   ctx.go(`product/new/${next}`);
 }
 
+// „2 × kanapka” – liczba przed nazwą, bo dowolnej nazwy porcji nie da się odmienić.
+export const piecesText = (pieces, name) => `${f.number(pieces, 1)} × ${name}`;
+
 function addToDraft(ctx, target, product) {
   const draft = ctx.drafts[target];
   if (!draft) return;
-  draft.items.push({productId:product.id, name:product.name, unit:product.unit, per100:{...product.per100},
-    amount:lastAmount(ctx.data, product.id) ?? product.portion?.size ?? 100});
+  const last = lastUse(ctx.data, product.id);
+  const portion = product.portion ? {...product.portion} : null;
+  // Produkt z porcją (kromka, plaster, kanapka) dochodzi w sztukach, chyba że ostatnio był wpisany w gramach.
+  const pieces = portion && (last?.pieces || !last) ? last?.pieces ?? 1 : null;
+  draft.items.push({productId:product.id, name:product.name, unit:product.unit, per100:{...product.per100}, portion, pieces,
+    amount:pieces ? pieces * portion.size : last?.amount ?? 100});
+}
+
+// Pozycje dania i zestawu: ilość w gramach albo w sztukach (gdy produkt ma porcję), przełączana przyciskiem jednostki.
+function withPortions(ctx, items) {
+  return structuredClone(items).map(item => ({...item, portion:item.portion ?? byId(ctx.data.products, item.productId)?.portion ?? null, pieces:item.pieces ?? null}));
+}
+
+function itemsEditor(draft, removeLabel, emptyText) {
+  const sub = item => item.pieces && item.portion
+    ? `${item.portion.name} · ${f.amount(item.amount, item.unit)} · ${f.kcal(item.per100.kcal * item.amount / 100)}`
+    : f.kcal(item.per100.kcal * item.amount / 100);
+  const markup = () => draft.items.length ? draft.items.map((item, i) => {
+    const inPieces = Boolean(item.pieces && item.portion);
+    return `<div class="ing card" data-i="${i}"><div class="grow"><div class="t">${html(item.name)}</div><div class="s n" data-sub>${html(sub(item))}</div></div>
+      <div class="ing-amount"><input value="${f.editable(inPieces ? item.pieces : item.amount)}" inputmode="decimal" aria-label="Ilość: ${html(item.name)}" data-amount="${i}">
+      ${item.portion ? `<button type="button" class="unit-btn" data-unit="${i}" aria-label="${inPieces ? 'Sztuki – zmień na ' + item.unit : 'Gramy – zmień na sztuki'}">${inPieces ? 'szt.' : item.unit}</button>`
+        : `<span class="unit-txt">${item.unit}</span>`}</div>
+      <button class="ib" data-remove="${i}" aria-label="${removeLabel}">${icon('x', 'sm')}</button></div>`;
+  }).join('') : `<p class="empty" style="padding:8px">${emptyText}</p>`;
+  const read = root => {
+    for (const input of root.querySelectorAll('[data-amount]')) {
+      const item = draft.items[Number(input.dataset.amount)];
+      const value = Number(String(input.value).replace(',', '.').replace(/\s/g, ''));
+      if (!(value > 0)) continue;
+      if (item.pieces && item.portion) { item.pieces = value; item.amount = value * item.portion.size; } else item.amount = value;
+    }
+    for (const row of root.querySelectorAll('.ing')) row.querySelector('[data-sub]').textContent = sub(draft.items[Number(row.dataset.i)]);
+  };
+  // onChange: po zmianie ilości; redraw: po usunięciu albo zmianie jednostki.
+  const bind = (root, onChange) => {
+    const box = root.querySelector('[data-items]');
+    box.addEventListener('click', event => {
+      const remove = event.target.closest('[data-remove]');
+      const unit = event.target.closest('[data-unit]');
+      if (!remove && !unit) return;
+      read(root);
+      if (remove) draft.items.splice(Number(remove.dataset.remove), 1);
+      else {
+        const item = draft.items[Number(unit.dataset.unit)];
+        if (item.pieces) item.pieces = null;
+        else { item.pieces = toPieces(item.amount, item.portion.size); item.amount = item.pieces * item.portion.size; }
+      }
+      box.innerHTML = markup();
+      onChange();
+      if (unit) box.querySelector(`[data-amount="${unit.dataset.unit}"]`)?.focus();
+    });
+  };
+  return {markup, read, bind};
 }
 
 // ───────────── Dodaj posiłek ─────────────
@@ -91,8 +146,9 @@ export function add(ctx, ...args) {
     return rows.length ? rows.map(row => itemRow(row)).join('') : `<li class="empty">${empty}</li>`;
   };
   const itemRow = product => {
-    const last = lastAmount(data, product.id);
-    const sub = [product.brand, last ? 'ostatnio ' + f.amount(last, product.unit) : product.portion ? `${product.portion.name} · ${f.amount(product.portion.size, product.unit)}` : product.source === 'dish' ? 'Danie' : ''].filter(Boolean).join(' · ');
+    const last = lastUse(data, product.id);
+    const lastText = last ? 'ostatnio ' + (last.pieces && last.portionName ? piecesText(last.pieces, last.portionName) : f.amount(last.amount, product.unit)) : '';
+    const sub = [product.brand, last ? lastText : product.portion ? `${product.portion.name} · ${f.amount(product.portion.size, product.unit)}` : product.source === 'dish' ? 'Danie' : ''].filter(Boolean).join(' · ');
     return productRow(product, {go:`amount/${product.id}/${date}`, sub});
   };
   return {
@@ -126,7 +182,8 @@ export function add(ctx, ...args) {
         const time = nowTime();
         ctx.commit(next => {
           for (const item of set.items) next.food.push(record({date, time, productId:item.productId, name:item.name, brand:'', unit:item.unit,
-            amount:item.amount, per100:{...item.per100}, quick:false}));
+            amount:item.amount, per100:{...item.per100}, quick:false,
+            pieces:item.pieces && item.portion ? item.pieces : null, portionName:item.pieces && item.portion ? item.portion.name : null}));
         }, {then:'back', message:'Dodano zestaw'});
       }, true);
     },
@@ -149,43 +206,73 @@ function portionChips(portion, unit) {
 function amountSheet(ctx, {product, entry, date}) {
   const unit = product.unit;
   const per100 = entry ? entry.per100 : product.per100;
-  const start = entry ? entry.amount : lastAmount(ctx.data, product.id) ?? product.portion?.size ?? 100;
+  // Porcja: przy wpisie w sztukach – z samego wpisu (waga sztuki = ilość / sztuki), żeby późniejsza zmiana dania nie zmieniała starego wpisu.
+  const portion = entry?.pieces ? {name:entry.portionName ?? 'porcja', size:entry.amount / entry.pieces} : product.portion ?? null;
+  const last = entry ? null : lastUse(ctx.data, product.id);
+  let mode = 'g';
+  let start;
+  if (entry) { mode = entry.pieces && portion ? 'pieces' : 'g'; start = mode === 'pieces' ? entry.pieces : entry.amount; }
+  else if (portion && (last?.pieces || (!last && product.dish?.pieces))) { mode = 'pieces'; start = last?.pieces ?? 1; }
+  else start = last?.amount ?? portion?.size ?? 100;
   const time = entry ? legacyTime(entry) : nowTime();
-  const preview = amount => {
-    const values = entryValues({quick:false, amount:amount > 0 ? amount : 0, per100});
+  const unitName = {g:'Gramy', ml:'Mililitry'}[unit];
+  const quickChips = () => mode === 'pieces'
+    ? [0.5, 1, 2, 3].map(value => ({value, label:(value === 0.5 ? '½' : value) + ' szt.'}))
+    : portionChips(portion, unit);
+  const preview = grams => {
+    const values = entryValues({quick:false, amount:grams > 0 ? grams : 0, per100});
     const macro = (value, label) => `<div style="text-align:center"><div class="n">${value == null ? '–' : f.number(value, 1) + ' g'}</div><div class="s">${label}</div></div>`;
-    return `<div><span class="n b" style="font-size:32px;line-height:38px">${f.kcalNumber(values.kcal)}</span><span class="s" style="font-size:16px"> kcal</span></div>
+    const weight = mode === 'pieces' && grams > 0 ? `<span class="s n" style="font-size:14px"> · ${f.amount(grams, unit)}</span>` : '';
+    return `<div><span class="n b" style="font-size:32px;line-height:38px">${f.kcalNumber(values.kcal)}</span><span class="s" style="font-size:16px"> kcal</span>${weight}</div>
       <div style="display:flex;gap:16px;padding-bottom:6px">${macro(values.protein, 'Białko')}${macro(values.carbs, 'Węglowodany')}${macro(values.fat, 'Tłuszcz')}</div>`;
   };
   return {
     title:product.name, sheet:true,
-    html:`<h1 id="sheet-title" tabindex="-1">${html(product.name)}</h1><div class="s">${html([product.brand, f.kcalNumber(per100.kcal) + ' kcal w 100 ' + unit].filter(Boolean).join(' · '))}</div>
-      <div style="margin-top:16px">${amountField('amount', f.editable(start), unit, 'Ilość')}</div>
-      <div style="margin-top:10px">${chips('portion', portionChips(product.portion, unit), start)}</div>
-      <div data-preview style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-top:20px;flex-wrap:wrap">${preview(start)}</div>
+    html:`<h1 id="sheet-title" tabindex="-1">${html(product.name)}</h1><div class="s">${html([product.brand, f.kcalNumber(per100.kcal) + ' kcal w 100 ' + unit,
+        portion ? `1 ${portion.name} = ${f.amount(portion.size, unit)}` : ''].filter(Boolean).join(' · '))}</div>
+      ${portion ? `<div style="margin-top:14px">${chips('mode', [{value:'g', label:unitName}, {value:'pieces', label:'Sztuki'}], mode, {seg:true})}</div>` : ''}
+      <div style="margin-top:${portion ? 10 : 16}px">${amountField('amount', f.editable(start), mode === 'pieces' ? 'szt.' : unit, 'Ilość')}</div>
+      <div style="margin-top:10px" data-quick>${chips('portion', quickChips(), start)}</div>
+      <div data-preview style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-top:20px;flex-wrap:wrap">${preview(mode === 'pieces' ? start * portion.size : start)}</div>
       <div style="margin-top:18px">${timeField(time, !entry && date === ctx.today)}</div>
       <div class="bottom" style="margin-top:18px"><button class="main-btn" data-save>${entry ? 'Zapisz' : 'Dodaj'}</button>
       ${entry ? `<button class="sec-btn danger" data-delete>${icon('trash', 'sm')}Usuń</button>` : ''}</div>`,
     mount(root) {
       const input = root.querySelector('[name="amount"]');
       const readTime = bindTimeField(root);
-      const update = () => { root.querySelector('[data-preview]').innerHTML = preview(readAmount()); };
-      const readAmount = () => { const value = Number(String(input.value).replace(',', '.').replace(/\s/g, '')); return Number.isFinite(value) ? value : NaN; };
-      input.addEventListener('input', () => {
-        update();
-        for (const chip of root.querySelectorAll('[data-chips="portion"] .chip')) chip.setAttribute('aria-pressed', String(Number(chip.dataset.value) === readAmount()));
-      });
+      const readValue = () => { const value = Number(String(input.value).replace(',', '.').replace(/\s/g, '')); return Number.isFinite(value) ? value : NaN; };
+      const grams = () => mode === 'pieces' ? readValue() * portion.size : readValue();
+      const update = () => {
+        root.querySelector('[data-preview]').innerHTML = preview(grams());
+        for (const chip of root.querySelectorAll('[data-chips="portion"] .chip')) chip.setAttribute('aria-pressed', String(Number(chip.dataset.value) === readValue()));
+      };
+      const bindQuick = () => bindChips(root, 'portion', value => { input.value = f.editable(Number(value)); update(); });
+      input.addEventListener('input', update);
       input.addEventListener('focus', () => input.select());
-      bindChips(root, 'portion', value => { input.value = f.editable(Number(value)); update(); });
+      bindQuick();
+      if (portion) bindChips(root, 'mode', value => {
+        if (value === mode) return;
+        const current = grams();
+        mode = value;
+        if (current > 0) input.value = f.editable(mode === 'pieces' ? toPieces(current, portion.size) : Math.round(current));
+        root.querySelector('.amount span').textContent = mode === 'pieces' ? 'szt.' : unit;
+        root.querySelector('[data-quick]').innerHTML = chips('portion', quickChips(), readValue());
+        bindQuick();
+        update();
+      });
       root.querySelector('[data-save]').addEventListener('click', () => {
-        const amount = readAmount();
+        const amount = grams();
         if (!(amount > 0) || amount > 100000) { input.focus(); ctx.notify('Wpisz ilość większą od 0.'); return; }
         const chosen = readTime();
         if (!chosen) { root.querySelector('[name="time"]').focus(); ctx.notify('Wpisz godzinę.'); return; }
+        const pieces = mode === 'pieces' ? readValue() : null;
         if (entry) {
-          ctx.commit(next => { const row = byId(next.food, entry.id); if (row) { row.amount = amount; row.time = chosen; touch(row); } }, {then:'back'});
+          ctx.commit(next => {
+            const row = byId(next.food, entry.id);
+            if (row) { Object.assign(row, {amount, time:chosen, pieces, portionName:pieces ? portion.name : null}); touch(row); }
+          }, {then:'back'});
         } else {
-          ctx.commit(next => { next.food.push(record(entryFromProduct(product, amount, chosen, date))); }, {then:2, message:t.added});
+          ctx.commit(next => { next.food.push(record(entryFromProduct({...product, portion}, amount, chosen, date, pieces))); }, {then:2, message:t.added});
         }
       });
       root.querySelector('[data-delete]')?.addEventListener('click', () => {
@@ -385,7 +472,8 @@ function dishDraft(ctx, id) {
   const existing = id === 'new' ? null : byId(ctx.data.products, id);
   ctx.drafts.dish = {
     key, id:existing?.id ?? null, name:existing?.name ?? '', cooked:existing?.dish?.cooked ?? null,
-    items:structuredClone(existing?.dish?.ingredients ?? []), portion:existing?.portion ? {...existing.portion} : null, favorite:existing?.favorite ?? false,
+    items:withPortions(ctx, existing?.dish?.ingredients ?? []), portion:existing?.portion ? {...existing.portion} : null,
+    pieces:existing?.dish?.pieces ?? null, favorite:existing?.favorite ?? false,
   };
   return ctx.drafts.dish;
 }
@@ -396,10 +484,17 @@ export function dish(ctx, id = 'new', next = 'list') {
   const [mode, ...rest] = next.split('~');
   const nextDate = rest[rest.length - 1];
   const result = () => dishPer100(draft.items, draft.cooked);
+  const editor = itemsEditor(draft, 'Usuń składnik', 'Dodaj składniki, aby policzyć danie.');
+  // Porcja z liczby sztuk (np. 4 kanapki) albo z wpisanej wagi porcji.
+  const portionNow = () => {
+    const size = draft.pieces ? pieceSize(result()?.mass, draft.pieces) : draft.portion?.size;
+    return size > 0 ? {name:draft.portion?.name || 'porcja', size} : null;
+  };
   const summary = () => {
     const r = result();
+    const one = portionNow();
     if (!r) return '<p class="s">Wynik pojawi się po dodaniu składników.</p>';
-    const portion = draft.portion?.size > 0 ? `<p class="s" style="margin-top:8px">1 ${html(draft.portion.name || 'porcja')} (${f.amount(draft.portion.size, 'g')}) = ${f.kcal(r.per100.kcal * draft.portion.size / 100)}</p>` : '';
+    const portion = one ? `<p class="s n" style="margin-top:8px">1 ${html(one.name)} (${f.amount(one.size, 'g')}) = ${f.kcal(r.per100.kcal * one.size / 100)}</p>` : '';
     return `<div class="s">W 100 g dania</div><div class="n b" style="font-size:30px;line-height:36px">${f.kcal(r.per100.kcal)}</div>
       <div class="s n">${r.per100.protein == null ? `Makroskładniki niepełne – brak danych w ${f.counted(r.missingMacros, t.ingredientsLoc)}` : `Białko ${f.number(r.per100.protein, 1)} g · węglowodany ${f.number(r.per100.carbs, 1)} g · tłuszcz ${f.number(r.per100.fat, 1)} g`}</div>${portion}`;
   };
@@ -407,63 +502,57 @@ export function dish(ctx, id = 'new', next = 'list') {
     const r = result();
     return r ? `Razem: ${f.amount(r.raw, 'g')} · ${f.kcal(r.total.kcal)}` : '';
   };
-  const items = () => draft.items.length ? draft.items.map((item, i) => `<div class="ing card" data-i="${i}"><div class="grow"><div class="t">${html(item.name)}</div>
-      <div class="s n">${f.kcal(item.per100.kcal * item.amount / 100)}</div></div>
-      <input value="${f.editable(item.amount)}" inputmode="decimal" aria-label="Ilość: ${html(item.name)} (${item.unit})" data-amount="${i}">
-      <button class="ib" data-remove="${i}" aria-label="Usuń składnik">${icon('x', 'sm')}</button></div>`).join('')
-    : '<p class="empty" style="padding:8px">Dodaj składniki, aby policzyć danie.</p>';
   return {
     title:existing ? 'Edytuj danie' : 'Nowe danie', form:true,
     html:`${bar(existing ? 'Edytuj danie' : 'Nowe danie')}
     <div class="form">
       ${field('name', 'Nazwa dania', draft.name, {inputmode:'text', placeholder:'np. Naleśniki'})}
-      <span class="subhead">Składniki przed gotowaniem</span>
-      <div data-items style="display:flex;flex-direction:column;gap:8px">${items()}</div>
+      <span class="subhead">Składniki</span>
+      <div data-items style="display:flex;flex-direction:column;gap:8px">${editor.markup()}</div>
       <button class="sec-btn" data-pick>${icon('plus', 'sm')}Dodaj składnik</button>
       <p class="s n" data-totals>${totals()}</p>
       ${field('cooked', 'Waga po ugotowaniu (g)', numberValue(draft.cooked), {placeholder:'np. 680'})}
-      <div data-weigh-hint class="hint" ${draft.cooked ? 'hidden' : ''}>${icon('scale', 'sm')}<span class="s">Bez wagi po ugotowaniu wynik jest przybliżony – woda odparowuje albo wsiąka.</span></div>
+      <div data-weigh-hint class="hint" ${draft.cooked ? 'hidden' : ''}>${icon('scale', 'sm')}<span class="s">Wpisz, jeśli danie się gotuje albo piecze – woda odparowuje lub wsiąka. Kanapki i sałatki tego nie potrzebują.</span></div>
       <section class="inv-card" data-result>${summary()}</section>
       <span class="subhead">Porcja</span>
-      <div class="grid2">${field('portionName', 'Nazwa porcji', draft.portion?.name ?? '', {inputmode:'text', placeholder:'np. naleśnik', maxlength:30})}${field('portionSize', 'Waga porcji (g)', numberValue(draft.portion?.size), {placeholder:'opcjonalnie'})}</div>
+      <div class="grid2">${field('portionName', 'Nazwa porcji', draft.portion?.name ?? '', {inputmode:'text', placeholder:'np. kanapka', maxlength:30})}${field('pieces', 'Ile sztuk wychodzi', numberValue(draft.pieces), {placeholder:'np. 4'})}</div>
+      ${field('portionSize', 'Waga porcji (g)', numberValue(draft.pieces ? null : draft.portion?.size), {placeholder:draft.pieces ? 'liczona z liczby sztuk' : 'opcjonalnie', extra:draft.pieces ? 'disabled' : ''})}
       <div class="bottom"><button class="main-btn" data-save>${mode === 'add' ? 'Zapisz i dodaj' : 'Zapisz'}</button>
-      ${existing ? `<button class="sec-btn" data-again>${icon('refresh', 'sm')}Ugotuj ponownie</button><button class="sec-btn danger" data-delete>${icon('trash', 'sm')}Usuń danie</button>` : ''}</div></div>`,
+      ${existing ? `<button class="sec-btn" data-again>${icon('refresh', 'sm')}Ugotuj ponownie</button><button class="sec-btn" data-copy>${icon('copy', 'sm')}Duplikuj</button>
+        <button class="sec-btn danger" data-delete>${icon('trash', 'sm')}Usuń danie</button>` : ''}</div></div>`,
     mount(root) {
       const sync = () => {
         draft.name = root.querySelector('[name="name"]').value;
         const cooked = Number(String(root.querySelector('[name="cooked"]').value).replace(',', '.'));
         draft.cooked = cooked > 0 ? cooked : null;
-        const size = Number(String(root.querySelector('[name="portionSize"]').value).replace(',', '.'));
+        const pieces = Number(String(root.querySelector('[name="pieces"]').value).replace(',', '.'));
+        draft.pieces = pieces > 0 ? pieces : null;
+        const sizeInput = root.querySelector('[name="portionSize"]');
+        sizeInput.disabled = Boolean(draft.pieces);
+        sizeInput.placeholder = draft.pieces ? 'liczona z liczby sztuk' : 'opcjonalnie';
+        if (draft.pieces) sizeInput.value = '';
+        const size = Number(String(sizeInput.value).replace(',', '.'));
         const portionName = root.querySelector('[name="portionName"]').value.trim();
-        draft.portion = size > 0 ? {name:portionName || 'porcja', size} : null;
-        for (const input of root.querySelectorAll('[data-amount]')) {
-          const value = Number(String(input.value).replace(',', '.'));
-          if (value > 0) draft.items[Number(input.dataset.amount)].amount = value;
-        }
+        draft.portion = draft.pieces || size > 0 ? {name:portionName || 'porcja', size:size > 0 ? size : null} : null;
+        editor.read(root);
         root.querySelector('[data-totals]').textContent = totals();
         root.querySelector('[data-result]').innerHTML = summary();
         root.querySelector('[data-weigh-hint]').hidden = Boolean(draft.cooked);
-        for (const row of root.querySelectorAll('.ing')) {
-          const item = draft.items[Number(row.dataset.i)];
-          row.querySelector('.s').textContent = f.kcal(item.per100.kcal * item.amount / 100);
-        }
       };
       root.addEventListener('input', () => { ctx.dirty(); sync(); });
       if (draft.items.length || draft.name) ctx.dirty();
       root.querySelector('[data-pick]').addEventListener('click', () => { sync(); ctx.dirty(false); ctx.go('pick/dish'); });
-      root.querySelector('[data-items]').addEventListener('click', event => {
-        const button = event.target.closest('[data-remove]');
-        if (!button) return;
+      editor.bind(root, () => { sync(); ctx.dirty(); });
+      const startCopy = changes => {
         sync();
-        draft.items.splice(Number(button.dataset.remove), 1);
-        root.querySelector('[data-items]').innerHTML = items();
-        sync();
-        ctx.dirty();
-      });
-      root.querySelector('[data-again]')?.addEventListener('click', () => {
-        ctx.drafts.dish = {...structuredClone(draft), key:'dish:new', id:null, cooked:null};
+        ctx.drafts.dish = {...structuredClone(draft), key:'dish:new', id:null, ...changes};
         ctx.dirty(false);
         ctx.replace('dish/new');
+      };
+      root.querySelector('[data-again]')?.addEventListener('click', () => startCopy({cooked:null}));
+      root.querySelector('[data-copy]')?.addEventListener('click', () => {
+        startCopy({name:draft.name.trim() + ' – kopia', favorite:false});
+        ctx.notify('Kopia dania – zmień nazwę i składniki');
       });
       root.querySelector('[data-delete]')?.addEventListener('click', async () => {
         if (!await ctx.confirm('Usunąć danie?', 'Wpisy w dzienniku zostaną.', 'Usuń')) return;
@@ -478,8 +567,8 @@ export function dish(ctx, id = 'new', next = 'list') {
         if (!name) return focusFirstError(root);
         if (!r) { ctx.notify('Dodaj co najmniej 1 składnik.'); return; }
         const fields = {
-          name:name.slice(0, 80), brand:'', unit:'g', per100:r.per100, portion:draft.portion, barcode:'', favorite:draft.favorite, source:'dish',
-          dish:{ingredients:structuredClone(draft.items), cooked:draft.cooked},
+          name:name.slice(0, 80), brand:'', unit:'g', per100:r.per100, portion:portionNow(), barcode:'', favorite:draft.favorite, source:'dish',
+          dish:{ingredients:structuredClone(draft.items), cooked:draft.cooked, pieces:draft.pieces},
         };
         ctx.commit(data => {
           if (existing) { Object.assign(touch(byId(data.products, existing.id)), fields); return byId(data.products, existing.id); }
@@ -501,7 +590,7 @@ function setDraft(ctx, id) {
   const key = 'set:' + id;
   if (ctx.drafts.set?.key === key) return ctx.drafts.set;
   const existing = id === 'new' ? null : byId(ctx.data.sets, id);
-  ctx.drafts.set = {key, id:existing?.id ?? null, name:existing?.name ?? '', items:structuredClone(existing?.items ?? [])};
+  ctx.drafts.set = {key, id:existing?.id ?? null, name:existing?.name ?? '', items:withPortions(ctx, existing?.items ?? [])};
   return ctx.drafts.set;
 }
 
@@ -509,43 +598,26 @@ export function set(ctx, id = 'new') {
   const draft = setDraft(ctx, id);
   const existing = draft.id ? byId(ctx.data.sets, draft.id) : null;
   const total = () => draft.items.reduce((sum, item) => sum + item.per100.kcal * item.amount / 100, 0);
-  const items = () => draft.items.length ? draft.items.map((item, i) => `<div class="ing card" data-i="${i}"><div class="grow"><div class="t">${html(item.name)}</div>
-      <div class="s n">${f.kcal(item.per100.kcal * item.amount / 100)}</div></div>
-      <input value="${f.editable(item.amount)}" inputmode="decimal" aria-label="Ilość: ${html(item.name)}" data-amount="${i}">
-      <button class="ib" data-remove="${i}" aria-label="Usuń produkt">${icon('x', 'sm')}</button></div>`).join('') : '<p class="empty" style="padding:8px">Dodaj produkty, które jesz razem.</p>';
+  const editor = itemsEditor(draft, 'Usuń produkt', 'Dodaj produkty, które jesz razem.');
   return {
     title:existing ? 'Edytuj zestaw' : 'Nowy zestaw', form:true,
     html:`${bar(existing ? 'Edytuj zestaw' : 'Nowy zestaw')}<div class="form">
       ${field('name', 'Nazwa zestawu', draft.name, {inputmode:'text', placeholder:'np. Moje śniadanie'})}
       <p class="s">Kilka produktów dodawanych jednym dotknięciem, każdy jako osobny wpis.</p>
-      <div data-items style="display:flex;flex-direction:column;gap:8px">${items()}</div>
+      <div data-items style="display:flex;flex-direction:column;gap:8px">${editor.markup()}</div>
       <button class="sec-btn" data-pick>${icon('plus', 'sm')}Dodaj produkt</button>
       <p class="t n b" data-total>Razem: ${f.kcal(total())}</p>
       <div class="bottom"><button class="main-btn" data-save>Zapisz</button>${existing ? `<button class="sec-btn danger" data-delete>${icon('trash', 'sm')}Usuń zestaw</button>` : ''}</div></div>`,
     mount(root) {
       const sync = () => {
         draft.name = root.querySelector('[name="name"]').value;
-        for (const input of root.querySelectorAll('[data-amount]')) {
-          const value = Number(String(input.value).replace(',', '.'));
-          if (value > 0) draft.items[Number(input.dataset.amount)].amount = value;
-        }
+        editor.read(root);
         root.querySelector('[data-total]').textContent = 'Razem: ' + f.kcal(total());
-        for (const row of root.querySelectorAll('.ing')) {
-          const item = draft.items[Number(row.dataset.i)];
-          row.querySelector('.s').textContent = f.kcal(item.per100.kcal * item.amount / 100);
-        }
       };
       root.addEventListener('input', () => { ctx.dirty(); sync(); });
       if (draft.items.length || draft.name) ctx.dirty();
       root.querySelector('[data-pick]').addEventListener('click', () => { sync(); ctx.dirty(false); ctx.go('pick/set'); });
-      root.querySelector('[data-items]').addEventListener('click', event => {
-        const button = event.target.closest('[data-remove]');
-        if (!button) return;
-        sync();
-        draft.items.splice(Number(button.dataset.remove), 1);
-        root.querySelector('[data-items]').innerHTML = items();
-        sync();
-      });
+      editor.bind(root, () => { sync(); ctx.dirty(); });
       root.querySelector('[data-delete]')?.addEventListener('click', async () => {
         if (!await ctx.confirm('Usunąć zestaw?', '', 'Usuń')) return;
         ctx.drafts.set = null;

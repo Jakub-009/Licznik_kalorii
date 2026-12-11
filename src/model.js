@@ -112,9 +112,13 @@ export function recentProducts(data, limit = 30) {
   return result;
 }
 
-export function lastAmount(data, productId) {
+// Ostatni wpis produktu: ilość (g) i ewentualnie liczba sztuk.
+export function lastUse(data, productId) {
   const rows = live(data.food).filter(row => row.productId === productId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  return rows[0]?.amount ?? null;
+  return rows[0] ?? null;
+}
+export function lastAmount(data, productId) {
+  return lastUse(data, productId)?.amount ?? null;
 }
 
 // Najczęstsze ilości wody z 30 dni (do 4); na start 200 / 330 / 500 / 750.
@@ -136,9 +140,11 @@ export function lastWater(data) {
 }
 
 // Wpis do dziennika z produktu: kopia wartości z chwili dodania (zasada 3.2).
-export function entryFromProduct(product, amount, time, date) {
+// pieces: liczba sztuk, gdy ilość wpisano w porcjach (np. 2 × kanapka) – wtedy amount = sztuki × waga porcji.
+export function entryFromProduct(product, amount, time, date, pieces = null) {
   return {
     date, time, productId:product.id, name:product.name, brand:product.brand ?? '', unit:product.unit,
     amount, per100:{...product.per100}, quick:false,
+    pieces:pieces > 0 && product.portion ? pieces : null, portionName:pieces > 0 && product.portion ? product.portion.name : null,
   };
 }

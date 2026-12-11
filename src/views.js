@@ -46,8 +46,10 @@ function dayStrip(data, date, today) {
   const cells = Array.from({length:7}, (_, i) => {
     const day = addDays(start, i);
     const future = day > today;
-    return `<button class="day${day === date ? ' on' : ''}${day === today ? ' is-today' : ''}" data-day="${day}" ${future ? 'disabled' : ''} aria-pressed="${day === date}"
-      aria-label="${html(t.weekdaysTitle[i] + ', ' + f.dayMonth(day))}"><span class="wd">${t.weekdaysShort[i]}</span><span class="num n">${Number(day.slice(8))}</span><i class="dot${logged.has(day) ? ' has' : ''}"></i></button>`;
+    // Zaznaczone są tylko braki: miniony dzień bez wpisów ma przygaszony numer.
+    const gap = day < today && !logged.has(day);
+    return `<button class="day${day === date ? ' on' : ''}${day === today ? ' is-today' : ''}${gap ? ' gap' : ''}" data-day="${day}" ${future ? 'disabled' : ''} aria-pressed="${day === date}"
+      aria-label="${html(t.weekdaysTitle[i] + ', ' + f.dayMonth(day) + (gap ? ', bez wpisów' : ''))}"><span class="wd">${t.weekdaysShort[i]}</span><span class="num n">${Number(day.slice(8))}</span></button>`;
   }).join('');
   return `<div class="days" data-noswipe><button class="visually-hidden" data-week="-1">Poprzedni tydzień</button>
     <div class="days-row">${cells}</div>
@@ -89,7 +91,7 @@ export function today(ctx, requested = ctx.today) {
   const canCopy = copySources(data, date, 1).length > 0;
   const copyLink = canCopy ? `<button class="link" data-copy>${rows.length ? 'Kopiuj dzień' : 'Kopiuj z innego dnia'}</button>` : '';
   const list = rows.map(row => {
-    const sub = row.quick ? 'Szybki wpis' : f.amount(row.amount, row.unit);
+    const sub = row.quick ? 'Szybki wpis' : row.pieces && row.portionName ? `${f.number(row.pieces, 1)} × ${row.portionName} · ${f.amount(row.amount, row.unit)}` : f.amount(row.amount, row.unit);
     return `<button class="row entry" data-go="entry/${row.id}"><span class="time s n">${html(legacyTime(row))}</span><div class="grow"><div class="t">${html(row.name || 'Szybki wpis')}</div><div class="s n">${html(sub)}</div></div>
       <div class="right kc n">${f.kcalNumber(entryValues(row).kcal)} <small>kcal</small></div></button>`;
   }).join('');

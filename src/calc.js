@@ -202,6 +202,16 @@ export function dishPer100(ingredients, cooked) {
     ['protein', 'carbs', 'fat'].some(key => item.per100[key] == null)).length};
 }
 
+// Porcja dania z liczby sztuk, np. kanapki: masa dania (po ugotowaniu albo surowa) / liczba sztuk.
+export function pieceSize(mass, pieces) {
+  return mass > 0 && pieces > 0 ? mass / pieces : null;
+}
+
+// Zmiana jednostki ilości: gramy ↔ sztuki (porcje). Sztuki zaokrąglane do połówek, najmniej ½.
+export function toPieces(amount, size) {
+  return Math.max(0.5, Math.round(amount / size * 2) / 2);
+}
+
 // Podpowiedź „Sprawdź wartości”: kcal różni się od 4B + 4W + 9T o więcej niż 25%.
 export function macroKcal({protein, carbs, fat}) {
   return 4 * protein + 4 * carbs + 9 * fat;

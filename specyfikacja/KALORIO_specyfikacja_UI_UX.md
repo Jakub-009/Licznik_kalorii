@@ -1,7 +1,7 @@
 # KALORIO — specyfikacja UI/UX
 
-Wersja: 2.3 (aplikacja 1.1.0) · 9.12.2026
-Dokument towarzyszący: `KALORIO_specyfikacja_funkcjonalna.md` (wersja 1.4)
+Wersja: 2.4 (aplikacja 1.1.1) · 11.12.2026
+Dokument towarzyszący: `KALORIO_specyfikacja_funkcjonalna.md` (wersja 1.5)
 
 ---
 
@@ -77,7 +77,7 @@ Siatka 4 px, margines ekranu 16 px, odstęp kart 12 px (karty makro 8 px). Zaokr
 | Komponent | Wygląd i zachowanie | Gdzie |
 | --- | --- | --- |
 | Hero dnia | bez karty: „830” (Hero) + „kcal zostało”; pasek 12 px (lime na track2); pod spodem dwie kolumny z jednostką: „1 538 kcal / Ilość kalorii dzisiaj” (inny dzień: „Ilość kalorii”) i „2 080 kcal / Docelowe zapotrzebowanie”. Przy przekroczeniu: liczba i pasek w warn, „kcal ponad cel” | Dziś |
-| Pasek dni | pod tytułem, bez tła: Pn–Nd (11 px muted), numer dnia 34 px; wybrany dzień na lime; dziś pogrubiony; kropka 4 px w ink = dzień z wpisami; przyszłe dni przygaszone i nieaktywne; przesunięcie palcem zmienia tydzień | Dziś |
+| Pasek dni | pod tytułem, na własnym tle card (zaokrąglenie 18 px, odstęp 14 px od hero), bez ramki: Pn–Nd (11 px muted), numer dnia 34 px; wybrany dzień na lime; dziś pogrubiony. **Zaznaczane są tylko braki:** miniony dzień bez wpisów ma przygaszony numer (bez kropek – przy pełnym tygodniu nic nie widać). Przyszłe dni mocno przygaszone i nieaktywne; przesunięcie palcem zmienia tydzień | Dziś |
 | Karty makro | trzy obok siebie: „92 g”, „z 152 g”, pełna nazwa (**Białko, Węglowodany, Tłuszcz**, bez skrótów), pasek 4 px w ink | Dziś |
 | Karta wody | ciemna (inv): ikona kropli w lime, „1,5 l z 3,25 l”, przycisk „+ Dodaj” (lime) otwierający arkusz Woda, pasek 6 px w lime | Dziś |
 | Karta Posiłki | jedna karta zamiast czterech posiłków. Nagłówek: „Posiłki” (600), podkreślone „Kopiuj dzień”, „⋯” (menu), okrągłe „+” w btn. Wiersz: godzina (muted, 40 px), nazwa, pod spodem ilość („60 g”) albo „Szybki wpis”, po prawej „223 kcal”. Pusty dzień: tylko przycisk „+ Dodaj posiłek” (btn, pełna szerokość) i w nagłówku „Kopiuj z innego dnia” | Dziś |
@@ -93,7 +93,7 @@ Siatka 4 px, margines ekranu 16 px, odstęp kart 12 px (karty makro 8 px). Zaokr
 | Arkusz | od dołu, bg sheet (biały / #1A1A18), uchwyt, zaokrąglenie 24 px, tło przyciemnione. **Przeciągnięcie w dół zamyka** (od uchwytu albo z treści przewiniętej do góry; próg 120 px albo szybki ruch), tło jaśnieje razem z ruchem. Przy pierwszym arkuszu raz napis „przeciągnij w dół, aby zamknąć” | Ilość, Woda, Szybki wpis, Ważenie |
 | Wykres tygodnia | 7 słupków w ink (ponad limit: warn), kreska celu w lime, dzień bez wpisów: krótka kreska track | Postępy |
 | Wykres wagi | linia trendu w ink, kropki ważeń w muted, SVG bez biblioteki | Postępy |
-| Pasek nawigacji | pływająca ciemna pigułka, **trzy równe pola 84 px**: ikona nad podpisem (11 px); aktywna ikona na limonkowym tle 52 × 28 px. Wskaźnik przesuwa się płynnie między polami i jedzie razem z palcem przy przesuwaniu ekranów. Nie chowa się przy przewijaniu. Pod pigułką przejście w kolor tła | ekrany główne |
+| Pasek nawigacji | pływająca ciemna pigułka, **trzy równe pola 84 px**: ikona nad podpisem (11 px); aktywna ikona na limonkowym tle 52 × 28 px. Wskaźnik przesuwa się płynnie między polami i jedzie razem z palcem przy przesuwaniu ekranów. Aktywne pole zmienia się w chwili puszczenia palca albo dotknięcia (razem z ruchem wskaźnika), żeby stara ikona nie była ciemna na ciemnym tle. Nie chowa się przy przewijaniu. Pod pigułką przejście w kolor tła | ekrany główne |
 
 **Ikony Lucide:** `house`, `chart-line`, `apple`, `settings`, `plus`, `scan-barcode`, `search`, `star`, `droplet`, `ellipsis`, `x`, `arrow-left`, `chevron-left`, `chevron-right`, `chevron-down`, `triangle-alert`, `trash-2`.
 
@@ -107,10 +107,10 @@ Pasek nawigacji: **Dziś, Postępy, Produkty.** Ustawienia pod ikoną w górnym 
 | --- | --- |
 | Dziś | tytuł „Dziś” / „Wczoraj” / nazwa dnia z ostatniego tygodnia („Poniedziałek”) / starsze: data („30 listopada”); ustawienia; pasek dni; hero; karty makro; karta wody; karta Posiłki. Inny dzień: mały limonkowy przycisk „Dziś” przy ustawieniach. Przejście na inną zakładkę i z powrotem zostawia oglądany dzień |
 | Dodaj posiłek | × i „Dodaj posiłek” (przy innym dniu data po prawej); wyszukiwanie ze skanerem (szuka w produktach, daniach i zestawach); chipy Ostatnie / Ulubione / Dania / Zestawy; lista; na dole „Szybki wpis” (card) i „Nowy” (btn: wybór Produkt / Danie) |
-| Ilość (arkusz) | nazwa, marka, „63 kcal w 100 g”; pole ilości; chipy porcji; kcal i B / W / T na żywo; pole Godzina; „Dodaj” (przy edycji „Zapisz” i „Usuń”) |
+| Ilość (arkusz) | nazwa, marka, „63 kcal w 100 g · 1 kanapka = 88 g”; przy porcji przełącznik Gramy / Sztuki; pole ilości („g” albo „szt.”); chipy porcji; kcal i B / W / T na żywo; pole Godzina; „Dodaj” (przy edycji „Zapisz” i „Usuń”) |
 | Szybki wpis (arkusz) | „Co to było” (opcjonalnie), kcal, B / W / T (opcjonalnie), Godzina, „Dodaj” |
 | Produkt | baner „Z Open Food Facts · sprawdź wartości” (gdy z OFF); nazwa, marka; przełącznik g / ml; **„Wartości na”: chipy 100 g / Porcja / Inna ilość**, przy „Inna ilość” pole ilości (np. 72 g); nagłówek pól zmienia się na „Na 72 g”; kalorie; B / W / T; pod polami podgląd „= 250 kcal na 100 g”; ostrzeżenie „Sprawdź wartości”; porcja (nazwa, ilość; przy „Inna ilość” wypełnia się sama); kod; gwiazdka w pasku; „Zapisz” / „Zapisz i dodaj” |
-| Danie | nazwa; lista składników (nazwa, ilość, kcal) z „Dodaj składnik” (to samo wyszukiwanie i skaner co w Dodaj); „Razem surowe: 840 g · 1 274 kcal”; pole **„Masa gotowego dania”** z podpowiedzią „Zważ po przygotowaniu”; wynik w ciemnej karcie (inv): „187 kcal na 100 g” i B / W / T; porcja (nazwa, ilość) z podglądem „1 naleśnik = 135 kcal”; „Zapisz” (lime); w szczegółach dania „Ugotuj jeszcze raz” |
+| Danie | nazwa; lista składników (nazwa, ilość z przyciskiem jednostki g / szt. podkreślonym na lime, pod nazwą „kromka · 100 g · 250 kcal”) z „Dodaj składnik” (to samo wyszukiwanie i skaner co w Dodaj); „Razem surowe: 840 g · 1 274 kcal”; pole **„Masa gotowego dania”** z podpowiedzią „Zważ po przygotowaniu”; wynik w ciemnej karcie (inv): „187 kcal na 100 g” i B / W / T; porcja: nazwa, „Ile sztuk wychodzi”, waga porcji (wyłączona, gdy podano sztuki), podgląd „1 kanapka (88 g) = 217 kcal”; „Zapisz” (lime); w szczegółach dania „Ugotuj ponownie”, „Duplikuj”, „Usuń danie” |
 | Woda (arkusz) | „Woda” i „Dziś 1,5 l z 3,25 l”; 4 chipy najczęstszych ilości; pole ilości (ostatnio użyta); „Dodaj”; wpisy dnia z „Zmień” (bez nagłówka) |
 | Postępy | tydzień kalendarzowy ‹ › z wykresem, „Zapas / Ponad limit”, średnia, dni z wpisami; waga: trend, plakietka zmiany, wykres 8 tygodni, „Dodaj ważenie”; ciemna karta „Ostatnie 14 dni”: waga i „≈” z bilansu |
 | Produkty | wyszukiwanie ze skanerem; chipy Produkty / Dania / Zestawy; lista; „Nowy” (Produkt / Danie) |

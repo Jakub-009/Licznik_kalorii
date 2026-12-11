@@ -1,7 +1,7 @@
 # KALORIO — specyfikacja funkcjonalna
 
-Wersja: 1.4 (aplikacja 1.1.0, tylko dla właściciela) · 9.12.2026
-Dokument towarzyszący: `KALORIO_specyfikacja_UI_UX.md` (wersja 2.3)
+Wersja: 1.5 (aplikacja 1.1.1, tylko dla właściciela) · 11.12.2026
+Dokument towarzyszący: `KALORIO_specyfikacja_UI_UX.md` (wersja 2.4)
 Nazwa: **Kalorio**.
 
 ---
@@ -78,15 +78,17 @@ Cel aktualizuje się sam po nowym ważeniu i w dniu urodzin (zmiana wieku). Ręc
 
 Na dania robione samemu, dla których nie znasz wartości.
 
-- Pola: nazwa, składniki (produkt z bazy + ilość surowa), **masa gotowego dania** (zważona po przygotowaniu, opcjonalnie), porcja (opcjonalnie, np. „1 naleśnik = 72 g”), ulubione.
+- Pola: nazwa, składniki (produkt z bazy + ilość surowa), **masa gotowego dania** (zważona po przygotowaniu, opcjonalnie), porcja (opcjonalnie: nazwa i **„Ile sztuk wychodzi”** albo waga porcji), ulubione.
+- **Ilość składnika w gramach albo w sztukach**, gdy produkt ma porcję (kromka, plaster): przycisk jednostki przy polu przełącza „g” ↔ „szt.”. Sztuki × waga porcji = gramy do obliczeń. Przy przejściu na sztuki ilość zaokrągla się do połówek. Produkt z porcją dochodzi do dania w sztukach (1 szt.), chyba że ostatnio był wpisany w gramach.
+- **Danie w sztukach** (kanapki, kotlety, pierogi): „Ile sztuk wychodzi” = N → waga porcji = masa dania / N, liczona od nowa przy każdym zapisie. Kanapka nic nie traci, więc bez ważenia gotowego dania wynik jest dokładny.
 - Wartości na 100 g gotowego dania liczy aplikacja (7.8). Bez masy gotowego dania liczy od sumy mas surowych składników i pokazuje „Zważ gotowe danie, będzie dokładniej”: woda odparowuje albo wsiąka, więc różnica bywa duża (przykład 22 w sekcji 8: ok. 24%).
-- Danie działa w dzienniku jak produkt: jeden wpis z ilością, np. 72 g.
+- Danie działa w dzienniku jak produkt: jeden wpis z ilością, np. 72 g albo „2 × kanapka · 176 g”.
 - Składnik, którego nie ma w bazie, dodaje się z poziomu dania (wyszukiwanie, skaner, nowy produkt).
-- Zmiana dania (składników, masy) nie zmienia przeszłych wpisów (zasada 3.2). Przydatne „Ugotuj jeszcze raz”: kopia dania z tymi samymi składnikami do poprawienia ilości i nowej masy.
+- Zmiana dania (składników, masy) nie zmienia przeszłych wpisów (zasada 3.2), także tych w sztukach: wpis pamięta swoją wagę sztuki. „Ugotuj ponownie”: to samo danie z wyczyszczoną masą gotowego dania. **„Duplikuj”**: kopia jako nowe danie („– kopia”), np. kanapka z serem z kanapki z szynką.
 
 ### 4.4. Zestawy
 
-Kilka produktów jedzonych razem, np. „Moje śniadanie”: nazwa i lista pozycji (produkt + ilość). Dodanie zestawu tworzy **osobne wpisy** z bieżącą godziną dla każdej pozycji, więc każdą można potem poprawić. Zestaw można utworzyć w Produktach albo z wpisów dnia (menu „⋯” listy Posiłki → „Zapisz jako zestaw”; szybkie wpisy są pomijane).
+Kilka produktów jedzonych razem, np. „Moje śniadanie”: nazwa i lista pozycji (produkt + ilość). Dodanie zestawu tworzy **osobne wpisy** z bieżącą godziną dla każdej pozycji, więc każdą można potem poprawić. Ilości jak w daniu: w gramach albo w sztukach. Zestaw można utworzyć w Produktach albo z wpisów dnia (menu „⋯” listy Posiłki → „Zapisz jako zestaw”; szybkie wpisy są pomijane).
 
 Różnica: **danie** to jedna rzecz z przepisu, którą je się na wagę (naleśniki, gulasz); **zestaw** to kilka osobnych rzeczy jedzonych razem (owsianka + skyr + banan).
 
@@ -96,7 +98,7 @@ Różnica: **danie** to jedna rzecz z przepisu, którą je się na wagę (naleś
 - Wpis z produktu: produkt (kopia wartości), ilość, godzina, dzień.
 - **Szybki wpis:** nazwa (opcjonalnie), kcal, makro opcjonalnie, godzina. Na jedzenie bez wagi, np. w restauracji.
 - Godzina: przy nowym wpisie na dziś bieżąca („teraz”), zawsze do zmiany (np. śniadanie wpisane w południe).
-- Ilość: pole liczby oraz chipy porcji (gdy produkt ma porcję) i „100 g”. Przy porcji bez nazwy: „½ porcji / 1 porcja · 150 g / 2 porcje”; przy własnej nazwie: „½ · 75 g / 1 kubek · 150 g / 2 × · 300 g” (dowolnej nazwy nie da się poprawnie odmienić). Kalorie i makro przeliczają się przy każdej zmianie.
+- Ilość: gdy produkt ma porcję, przełącznik **Gramy / Sztuki** (domyślnie jak przy ostatnim wpisie produktu; danie w sztukach – Sztuki). W sztukach chipy „½ / 1 / 2 / 3 szt.”, wpis pamięta liczbę sztuk i nazwę porcji („2 × kanapka · 176 g”). W gramach pole liczby oraz chipy porcji i „100 g”. Przy porcji bez nazwy: „½ porcji / 1 porcja · 150 g / 2 porcje”; przy własnej nazwie: „½ · 75 g / 1 kubek · 150 g / 2 × · 300 g” (dowolnej nazwy nie da się poprawnie odmienić). Kalorie i makro przeliczają się przy każdej zmianie.
 - **„Kopiuj dzień” / „Kopiuj z innego dnia”** (nad listą): wybór jednego z wcześniejszych dni z wpisami (do 10 dni, najdalej 60 dni wstecz, z sumą kcal); wszystkie jego wpisy dochodzą do oglądanego dnia z tymi samymi godzinami.
 - Menu „⋯” listy (gdy są wpisy): „Zapisz jako zestaw”, „Kopiuj na dziś” (na innym dniu), „Usuń wszystkie wpisy z dnia” (z potwierdzeniem i „Cofnij”).
 - **Migracja z 1.0:** wpis bez godziny dostaje godzinę dodania, jeśli dodano go tego samego dnia, a inaczej typową godzinę posiłku (śniadanie 8:00, przekąski 16:00, obiad 13:00, kolacja 18:00). Stare kopie danych wczytują się tak samo.
@@ -255,3 +257,5 @@ Profil przykładowy: mężczyzna, 35 lat, 196 cm, 95 kg, aktywność Lekka (1,37
 | 25 | Lista dnia | wpisy 13:30 i 08:10 | kolejność 08:10, 13:30 |
 | 26 | Przypomnienie o jedzeniu | okno 9–21, 4 h; ostatni wpis 14:20 / brak / 20:00 | 18:20 / 13:00, 17:00, 21:00 / brak |
 | 27 | Plan na dziś | wpis o 12:00 dodany 12:05, teraz 12:30 | pierwsze przypomnienie 16:05, jutro 3 przypomnienia |
+| 28 | Danie w sztukach | chleb 100 g (250 kcal), masło 16 g (740), szynka 60 g (110); 2 sztuki | 434,4 kcal, 176 g, 1 kanapka = 88 g = 217 kcal; wpis „2 × kanapka” = 434 kcal |
+| 29 | Sztuki z gramów | 120 g przy porcji 88 g; 10 g | 1,5 szt.; 0,5 szt. |

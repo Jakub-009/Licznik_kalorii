@@ -256,6 +256,32 @@ test('1.1: kopia przyjmuje wpisy z godziną i stare wpisy z posiłkiem', () => {
   assert.deepEqual(back.food.map(item => item.time), ['08:10', '13:00']);
 });
 
+test('1.1.1: danie w sztukach i ilość w sztukach', () => {
+  // 2 kanapki: chleb 4 kromki × 25 g (250 kcal/100 g), masło 16 g (740), szynka 4 plastry × 15 g (110).
+  const items = [
+    {amount:100, per100:{kcal:250, protein:8, carbs:48, fat:3}},
+    {amount:16, per100:{kcal:740, protein:0.7, carbs:0.7, fat:82}},
+    {amount:60, per100:{kcal:110, protein:19, carbs:1, fat:3}},
+  ];
+  const r = c.dishPer100(items, null);
+  near(r.total.kcal, 250 + 118.4 + 66);
+  assert.equal(r.mass, 176);
+  const size = c.pieceSize(r.mass, 2);
+  assert.equal(size, 88);
+  near(r.per100.kcal * size / 100, 217.2);
+  assert.equal(c.pieceSize(0, 2), null);
+  assert.equal(c.pieceSize(176, 0), null);
+  assert.equal(c.toPieces(176, 88), 2);
+  assert.equal(c.toPieces(120, 88), 1.5);
+  assert.equal(c.toPieces(10, 88), 0.5);
+  const dish = {id:'d', name:'Kanapka z szynką', unit:'g', per100:r.per100, portion:{name:'kanapka', size}};
+  const entry = m.entryFromProduct(dish, 2 * size, '07:30', '2026-12-11', 2);
+  assert.equal(entry.pieces, 2);
+  assert.equal(entry.portionName, 'kanapka');
+  near(c.entryValues(entry).kcal, 434.4);
+  assert.equal(m.entryFromProduct({...dish, portion:null}, 176, '07:30', '2026-12-11', 2).pieces, null);
+});
+
 test('1.1: tytuł dnia', async () => {
   const {dayTitle} = await import('../src/views.js');
   assert.equal(dayTitle('2026-12-09', '2026-12-09'), 'Dziś');

@@ -9,7 +9,7 @@ import * as forms from './forms.js';
 import {html} from '../ui/components.js';
 import {t} from '../ui/texts.js';
 
-const version = '1.1.0';
+const version = '1.1.1';
 
 const app = document.getElementById('app');
 const snackbar = document.getElementById('snackbar');
@@ -226,6 +226,10 @@ function slideTo(index, done) {
   const navEl = app.querySelector('.nav');
   track.classList.add('anim');
   navEl?.classList.remove('dragging');
+  // Aktywna zakładka zmienia się od razu, razem z ruchem wskaźnika – inaczej stara ikona zostaje ciemna na ciemnym tle.
+  for (const link of navEl?.querySelectorAll('a') ?? []) {
+    if (link.dataset.tab === TABS[index]) link.setAttribute('aria-current', 'page'); else link.removeAttribute('aria-current');
+  }
   track.style.transform = `translateX(${-index * pager.clientWidth}px)`;
   navEl?.style.setProperty('--pos', index);
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
