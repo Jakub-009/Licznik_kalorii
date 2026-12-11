@@ -9,7 +9,7 @@ import * as forms from './forms.js';
 import {html} from '../ui/components.js';
 import {t} from '../ui/texts.js';
 
-const version = '1.1.1';
+const version = '1.1.2';
 
 const app = document.getElementById('app');
 const snackbar = document.getElementById('snackbar');
@@ -169,6 +169,8 @@ function render(focus = true) {
     window.scrollTo(0, focus ? 0 : scrolls.get(route()) ?? 0);
   }
   document.body.dataset.tabbed = screen.tab ? '1' : '';
+  // Miejsce powiadomienia: nad pigułką, na dole (ekrany bez przycisków na dole) albo u góry (formularze, arkusze).
+  document.body.dataset.snack = screen.tab ? '' : screen.snack ?? 'top';
   document.title = screen.title ? screen.title + ' · ' + t.appName : t.appName;
   if (focus) (root.querySelector('[autofocus]') ?? root.querySelector('h1'))?.focus({preventScroll:true});
 }

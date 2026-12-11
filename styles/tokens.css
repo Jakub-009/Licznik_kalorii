@@ -35,8 +35,9 @@
   --sheet: #FFFFFF;
   --scrim: rgba(20, 20, 20, .45);
   --handle: #D6D6CF;
-  --snack: #141414;
-  --on-snack: #FFFFFF;
+  /* Powiadomienie jasne w obu motywach – nie zlewa się z ciemną pigułką ani ciemnymi kartami. */
+  --snack: #FFFFFF;
+  --on-snack: #141414;
   --focus: #141414;
 
   --font: "Google Sans", Roboto, system-ui, sans-serif;

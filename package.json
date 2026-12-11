@@ -1,6 +1,6 @@
 {
   "name": "kalorio",
-  "version": "1.1.1",
+  "version": "1.1.2",
   "private": true,
   "description": "Kalorio – prosty dziennik jedzenia, wody i wagi (aplikacja Android)",
   "type": "module",

@@ -155,3 +155,5 @@ Płótno: https://claude.ai/artifact/JFDh2Q9VzK9yCbx6fv86EB — strona **Ekrany*
 **Zmiany po makietach (8.12.2026, makiety nie są aktualizowane, obowiązuje ten dokument):** jednostka „kcal” przy pozycjach na Dziś; pełna nazwa „Węglowodany”; przelicznik „Wartości na” w formularzu produktu; nowy ekran Danie; chip „Dania” zamiast „Moje” w Dodaj.
 
 **Wersja 1.1 (9.12.2026):** strona płótna „Wersja 1.1 – do wyboru”: pigułka C, pasek dni (wariant 1), Dziś, inny dzień, arkusz Ilość z godziną. Na makiecie chipy porcji mają odmianę („2 kubki”); w aplikacji przy własnej nazwie porcji jest „2 × · 300 g”, bo dowolnej nazwy nie da się poprawnie odmienić.
+
+**Wersja 1.1.2 (11.12.2026):** powiadomienie (snackbar) jest jasne w obu motywach (jasny: białe z cieniem, ciemny: #F2F2EC), przycisk „Cofnij” na lime z ciemnym tekstem – nie zlewa się z ciemną pigułką ani ciemnymi kartami. Miejsce: nad pigułką na ekranach głównych, na dole w Ustawieniach (nie zasłania karty celu), u góry w formularzach i arkuszach (nie zasłania przycisków na dole).

@@ -212,13 +212,14 @@ button.row:active, a.row:active { background: color-mix(in srgb, var(--ink) 6%, 
 /* ───── snackbar, okno ───── */
 .snackbar { position: fixed; left: 16px; right: 16px; bottom: calc(94px + var(--safe-bottom)); z-index: 30; max-width: 560px; margin: 0 auto;
   display: flex; align-items: center; gap: 12px; padding: 6px 8px 6px 18px; min-height: 52px; border-radius: 16px; background: var(--snack); color: var(--on-snack);
-  box-shadow: 0 6px 20px rgba(0, 0, 0, .2); }
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .18), 0 2px 6px rgba(0, 0, 0, .08); }
 .snackbar[hidden] { display: none; }
 body:not([data-tabbed="1"]) .snackbar { bottom: auto; top: calc(62px + var(--safe-top)); }
+body[data-snack="bottom"] .snackbar { top: auto; bottom: calc(16px + var(--safe-bottom)); }
 .snackbar { pointer-events: none; }
 .snackbar button { pointer-events: auto; }
 .snackbar span { flex: 1; font-size: 14px; }
-.snackbar button { min-height: 40px; padding: 0 12px; border-radius: 20px; font-weight: 600; font-size: 14px; color: var(--snack); background: var(--lime); }
+.snackbar button { min-height: 40px; padding: 0 12px; border-radius: 20px; font-weight: 600; font-size: 14px; color: var(--on-lime); background: var(--lime); }
 dialog { border: 0; border-radius: 24px; padding: 22px 20px 14px; background: var(--sheet); color: var(--ink); width: min(92vw, 400px); }
 dialog::backdrop { background: var(--scrim); }
 dialog h2 { font-size: 20px; line-height: 26px; font-weight: 600; margin-bottom: 8px; }

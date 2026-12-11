@@ -306,7 +306,7 @@ export function settings(ctx) {
   const update = ctx.native.updateInfo(ctx.version);
   const themeName = {auto:'Jak w telefonie', light:'Jasny', dark:'Ciemny'}[ctx.native.theme()];
   return {
-    title:'Ustawienia',
+    title:'Ustawienia', snack:'bottom',
     html:`<header class="bar"><button class="ib" data-back aria-label="Wróć">${icon('back')}</button><h1 tabindex="-1">Ustawienia</h1></header>
     <main>
       ${update ? `<a class="banner" href="${html(update.url)}" target="_blank" rel="noopener">${icon('refresh', 'sm')}<span class="grow">Nowa wersja ${html(update.version)} – pobierz z GitHuba</span></a>` : ''}
