@@ -8,8 +8,9 @@ import * as views from './views.js';
 import * as forms from './forms.js';
 import {html} from '../ui/components.js';
 import {t} from '../ui/texts.js';
+import * as f from '../ui/format.js';
 
-const version = '1.2.0';
+const version = '1.3.0';
 
 const app = document.getElementById('app');
 const snackbar = document.getElementById('snackbar');
@@ -66,25 +67,29 @@ function openDialog(inner, focusSelector) {
   });
 }
 
-async function confirm(title, message, yes, no = 'Anuluj') {
-  const answer = await openDialog(`<h2>${html(title)}</h2>${message ? `<p>${html(message)}</p>` : ''}
-    <form class="dialog-actions" method="dialog"><button class="plain" value="no">${html(no)}</button><button class="primary" value="yes">${html(yes)}</button></form>`);
+// danger: przycisk w kolorze ostrzegawczym (usuwanie, zastępowanie danych, odrzucanie zmian).
+async function confirm(title, message, yes, no = 'Anuluj', {danger = false} = {}) {
+  const answer = await openDialog(`<h2 id="dialog-title">${html(title)}</h2>${message ? `<p>${html(message)}</p>` : ''}
+    <form class="dialog-actions" method="dialog"><button class="plain" value="no">${html(no)}</button><button class="${danger ? 'danger-btn' : 'primary'}" value="yes">${html(yes)}</button></form>`);
   return answer === 'yes';
 }
 
-// Wybór jednej z kilku opcji: [{value, label}]. Zwraca value albo null.
-async function choose(title, options) {
-  const answer = await openDialog(`<h2>${html(title)}</h2><form class="dialog-actions" method="dialog" style="flex-direction:column;align-items:stretch">
+// Wybór jednej z kilku opcji: [{value, label}]. Zwraca value albo null. message: opcjonalne zdanie pod tytułem.
+async function choose(title, options, message = '') {
+  const answer = await openDialog(`<h2 id="dialog-title">${html(title)}</h2>${message ? `<p>${html(message)}</p>` : ''}<form class="dialog-actions" method="dialog" style="flex-direction:column;align-items:stretch">
     ${options.map(option => `<button class="plain" value="${html(option.value)}" style="text-align:left">${html(option.label)}</button>`).join('')}
     <button value="" style="align-self:flex-end">Anuluj</button></form>`);
   return answer || null;
 }
 
-// Pytanie o tekst (np. nazwa zestawu, kod kreskowy w przeglądarce).
-async function ask(title, label, value = '', inputmode = 'text') {
-  const answer = await openDialog(`<h2>${html(title)}</h2><form method="dialog" id="ask-form">
+// Pytanie o tekst (np. kod kreskowy w przeglądarce, ilość wody). ok: nazwa przycisku akcji.
+// remove: nazwa przycisku usuwania (ostrzegawczy) – wtedy wynik 'remove' oznacza usunięcie.
+// Zwraca wpisany tekst, 'remove' albo null (anulowanie, puste pole).
+async function ask(title, label, value = '', {inputmode = 'text', ok = 'Zapisz', remove = ''} = {}) {
+  const answer = await openDialog(`<h2 id="dialog-title">${html(title)}</h2><form method="dialog" id="ask-form">
     <label class="field"><span>${html(label)}</span><input id="ask-input" value="${html(value)}" inputmode="${inputmode}" autocomplete="off" maxlength="80"></label>
-    <div class="dialog-actions"><button class="plain" value="">Anuluj</button><button class="primary" value="ok">OK</button></div></form>`, '#ask-input');
+    <div class="dialog-actions">${remove ? `<button class="danger-btn" value="remove" style="margin-right:auto">${html(remove)}</button>` : ''}<button class="plain" value="">Anuluj</button><button class="primary" value="ok">${html(ok)}</button></div></form>`, '#ask-input');
+  if (answer === 'remove') return 'remove';
   const text = dialog.querySelector('#ask-input')?.value.trim() ?? '';
   return answer === 'ok' && text ? text : null;
 }
@@ -121,7 +126,7 @@ function sheetHint() {
     if (localStorage.getItem('kalorio-sheet-hint')) return '';
     localStorage.setItem('kalorio-sheet-hint', '1');
   } catch { return ''; }
-  return '<div class="drag-hint">przeciągnij w dół, aby zamknąć</div>';
+  return '<div class="drag-hint">Przeciągnij w dół, żeby zamknąć</div>';
 }
 
 function render(focus = true) {
@@ -178,7 +183,7 @@ function render(focus = true) {
 // ───────────── nawigacja ─────────────
 async function leave() {
   if (!dirty) return true;
-  const ok = await confirm(t.discardTitle, t.discardText, 'Odrzuć', 'Wróć do edycji');
+  const ok = await confirm(t.discardTitle, t.discardText, 'Odrzuć', 'Wróć do edycji', {danger:true});
   if (ok) dirty = false;
   return ok;
 }
@@ -403,20 +408,31 @@ async function commit(update, {message = t.saved, then = 'back', undo = true} = 
 }
 
 // ───────────── kopia ─────────────
+// Eksport: plik powstaje tutaj, a data eksportu zapisuje się dopiero po przekazaniu pliku (Udostępnij / pobranie).
+// Anulowanie nie zmienia daty i nie pokazuje komunikatu. Android nie potwierdza, że plik trafił np. na Dysk –
+// dlatego na ekranie jest „eksport”, a nie „kopia zapisana”.
 async function exportBackup() {
   const today = isoDate();
   let json;
-  await commit(next => { json = encodeBackup(next, today); next.settings[0].lastExport = today; }, {then:'stay', undo:false, message:'Kopia zapisana'});
+  try { json = encodeBackup(data, today); } catch (error) { console.error('Kopia:', error); notify('Nie udało się przygotować kopii.'); return; }
+  let shared;
   try {
-    const shared = await native.shareBackup(`kalorio-kopia-${today}.json`, json);
-    if (shared === false) notify('Anulowano zapis kopii.');
+    shared = await native.shareBackup(`kalorio-kopia-${today}.json`, json);
   } catch (error) {
-    notify(error.message);
+    console.error('Kopia:', error);
+    notify(error.code === 'prepare' ? 'Nie udało się przygotować kopii.' : 'Nie udało się udostępnić kopii.');
+    return;
   }
+  if (shared === false) return;
+  await commit(next => { next.settings[0].lastExport = today; }, {then:'stay', undo:false, message:'Kopia gotowa'});
 }
 
+const liveCount = rows => (rows ?? []).filter(row => !row.deleted).length;
+
 async function importBackup(decoded) {
-  const ok = await confirm('Wczytać kopię?', 'Obecne dane zostaną zastąpione danymi z pliku.', 'Wczytaj');
+  const summary = `Kopia z ${f.shortDate(decoded.exportedAt)}: ${f.counted(liveCount(decoded.food), t.foodEntries)}, ${f.counted(liveCount(decoded.products), t.products)}, `
+    + `${f.counted(liveCount(decoded.weights), t.weighings)}. Wszystkie dane, cel i przypomnienia zostaną zastąpione.`;
+  const ok = await confirm('Zastąpić dane?', summary, 'Zastąp', 'Anuluj', {danger:true});
   if (!ok) return;
   await commit(next => {
     for (const key of stores) next[key] = key === 'settings'
@@ -452,7 +468,7 @@ async function start() {
     db = await openDatabase();
     data = await loadData(db);
   } catch {
-    app.innerHTML = '<main><p class="empty">Nie udało się otworzyć danych w telefonie. Zamknij aplikację i uruchom ją ponownie.</p></main>';
+    app.innerHTML = '<main><p class="empty">Nie udało się otworzyć danych. Zamknij aplikację i otwórz ją ponownie.</p></main>';
     return;
   }
   const first = location.hash.slice(1);

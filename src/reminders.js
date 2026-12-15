@@ -2,7 +2,7 @@
 // Warunki („nic nie wpisano od 4 godzin”, „cel wody osiągnięty”, „ważenie w tym tygodniu”) sprawdzane dla dzisiejszego dnia / tygodnia.
 import {addDays, clockText, isoDate, legacyTime, minutesOf, timeFromMinutes, weekStart} from './calc.js';
 import {daySummary, live, settingsOf} from './model.js';
-import {water as waterText} from '../ui/format.js';
+import {water as waterText, shortDate} from '../ui/format.js';
 
 const HORIZON = 14;
 
@@ -38,10 +38,11 @@ export function reminderPlan(data, today, now = new Date()) {
   const config = settings.reminders;
   if (!settings.history?.length) return [];
   const plan = [];
-  const add = (index, slot, date, time, body, route) => {
+  // Tytuł mówi, co się dzieje (bez nazwy aplikacji – Android pokazuje ją sam), treść – stan.
+  const add = (index, slot, date, time, title, body, route) => {
     const at = localDate(date, time);
     if (at <= now) return;
-    plan.push({id:1000 + index * 100 + slot, at, title:'Kalorio', body, route});
+    plan.push({id:1000 + index * 100 + slot, at, title, body, route});
   };
   const todaySummary = daySummary(data, today);
   const weighedWeeks = new Set(live(data.weights).map(row => weekStart(row.date)));
@@ -53,23 +54,27 @@ export function reminderPlan(data, today, now = new Date()) {
     const date = addDays(today, index);
     const isToday = index === 0;
     if (config.meals.on) {
+      // Dziś stan jest znany (godzina ostatniego wpisu). Na kolejne dni bez przewidywania – plan i tak układa się od nowa po każdym zapisie.
+      const body = !isToday ? 'Dodaj posiłek, jeśli jeszcze go nie ma w dzienniku.' : lastToday ? `Ostatni wpis: ${lastToday}.` : 'Nie ma dziś wpisów.';
       foodReminderTimes(config.meals, isToday ? lastToday : null).slice(0, 9).forEach((time, i) => {
-        add(index, 1 + i, date, time, `Od ${config.meals.gap} godzin nic nie wpisano.`, 'add/' + date);
+        add(index, 1 + i, date, time, 'Uzupełnij dziennik', body, 'add/' + date);
       });
     }
     if (config.water.on && !(isToday && todaySummary.water >= todaySummary.waterGoal)) {
-      const body = isToday ? `Pora na wodę – dziś ${waterText(todaySummary.water)} z ${waterText(todaySummary.waterGoal)}.` : 'Pora na wodę.';
+      const body = isToday ? `Dziś: ${waterText(todaySummary.water)} z ${waterText(todaySummary.waterGoal)}.` : '';
       for (let hour = config.water.from; hour <= config.water.to; hour += Math.max(1, config.water.every)) {
-        add(index, 10 + hour, date, hourText(hour), body, `water/${date}`);
+        add(index, 10 + hour, date, hourText(hour), 'Pora na wodę', body, `water/${date}`);
       }
     }
     const weekday = (new Date(date + 'T00:00:00Z').getUTCDay() + 6) % 7 + 1; // 1 = poniedziałek
     if (config.weigh.on && weekday === config.weigh.weekday && !weighedWeeks.has(weekStart(date))) {
-      add(index, 50, date, config.weigh.time, 'Czas na cotygodniowe ważenie.', 'weigh');
+      add(index, 50, date, config.weigh.time, 'Pora na ważenie', 'Dodaj ważenie w dzienniku.', 'weigh');
     }
     if (config.backup.on && used && date >= backupBase) {
       const passed = Math.round((Date.parse(date) - Date.parse(backupBase)) / 86400000);
-      if (passed > 0 && passed % 30 === 0) add(index, 60, date, '19:00', 'Od 30 dni nie było kopii danych.', 'backup');
+      if (passed > 0 && passed % 30 === 0) {
+        add(index, 60, date, '19:00', 'Zrób kopię zapasową', settings.lastExport ? `Ostatni eksport: ${shortDate(settings.lastExport)}.` : 'Brak eksportu kopii.', 'backup');
+      }
     }
   }
   return plan.sort((a, b) => a.at - b.at);

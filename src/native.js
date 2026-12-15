@@ -69,12 +69,17 @@ export async function shareBackup(name, json) {
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
     return true;
   }
-  const saved = await files.writeFile({path:name, data:json, directory:'CACHE', encoding:'utf8'});
+  let saved;
   try {
-    await share.share({title:'Kopia danych', dialogTitle:'Zapisz kopię', files:[saved.uri]});
+    saved = await files.writeFile({path:name, data:json, directory:'CACHE', encoding:'utf8'});
+  } catch (error) {
+    throw Object.assign(new Error('Nie udało się przygotować kopii.'), {code:'prepare', cause:error});
+  }
+  try {
+    await share.share({title:'Kopia zapasowa Kalorio', dialogTitle:'Zapisz albo wyślij kopię', files:[saved.uri]});
   } catch (error) {
     if (/cancel/i.test(error?.message ?? '')) return false;
-    throw new Error('Nie udało się udostępnić kopii.');
+    throw Object.assign(new Error('Nie udało się udostępnić kopii.'), {code:'share', cause:error});
   }
   return true;
 }
@@ -201,7 +206,7 @@ let channelReady = false;
 async function ensureChannel(notifications) {
   if (channelReady) return;
   try {
-    await notifications.createChannel({id:CHANNEL, name:'Przypomnienia', description:'Posiłki, woda, ważenie i kopia danych', importance:4, visibility:1});
+    await notifications.createChannel({id:CHANNEL, name:'Przypomnienia', description:'Posiłki, woda, ważenie i kopia zapasowa', importance:4, visibility:1});
   } catch { /* kanał domyślny też zadziała */ }
   channelReady = true;
 }
@@ -222,10 +227,11 @@ export async function schedule(plan) {
 
 export async function testNotification() {
   const notifications = plugin('LocalNotifications');
-  if (!notifications) return;
+  if (!notifications) return false;
   await ensureChannel(notifications);
-  await notifications.schedule({notifications:[{id:1, title:'Kalorio', body:'Tak będą wyglądać przypomnienia.', channelId:CHANNEL, ...ICON,
+  await notifications.schedule({notifications:[{id:1, title:'Powiadomienie testowe', body:'Tak będą wyglądać przypomnienia.', channelId:CHANNEL, ...ICON,
     isExactNotification:false, extra:{route:'settings'}}]});
+  return true;
 }
 
 export function onNotificationTap(callback) {

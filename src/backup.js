@@ -41,5 +41,8 @@ export function decodeBackup(raw) {
   check(data.water.every(row => validDate(row.date) && isNumber(row.ml, 1, 10000)));
   check(data.weights.every(row => validDate(row.date) && isNumber(row.kg, 20, 400)));
   check(data.sets.every(row => isText(row.name, 80) && Array.isArray(row.items)));
-  return normalizeData(data);
+  const result = normalizeData(data);
+  // Data kopii do okna „Zastąpić dane?” – niewyliczalna, żeby nie trafiła do zapisanych danych.
+  Object.defineProperty(result, 'exportedAt', {value:source.exportedAt, enumerable:false});
+  return result;
 }

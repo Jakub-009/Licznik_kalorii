@@ -60,7 +60,7 @@ button.row:active, a.row:active { background: color-mix(in srgb, var(--ink) 6%, 
 .macros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .macro { padding: 11px 12px; border-radius: 16px; }
 .macro .v { font-size: 19px; line-height: 24px; font-weight: 500; }
-.macro .name { font-size: 13px; line-height: 18px; color: var(--ink); overflow-wrap: anywhere; }
+.macro .name { font-size: 12px; line-height: 18px; color: var(--ink); overflow-wrap: anywhere; } /* 12 px: „Węglowodany” mieści się w kafelku na 360 px */
 .thin { height: 4px; border-radius: 2px; background: var(--track); margin-top: 8px; overflow: hidden; }
 .thin > i { display: block; height: 100%; background: var(--ink); border-radius: 2px; }
 .water { background: var(--inv); color: var(--on-inv); border-radius: var(--radius); padding: 12px 12px 14px 16px; }
@@ -266,6 +266,8 @@ dialog .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; mar
 dialog .dialog-actions button { min-height: 44px; padding: 0 16px; border-radius: 22px; font-weight: 600; font-size: 14px; }
 dialog .dialog-actions button.primary { background: var(--lime); color: var(--on-lime); }
 dialog .dialog-actions button.plain { background: var(--card); }
+/* akcja nieodwracalna albo zastępująca dane: kolor ostrzegawczy (tekst przycisku też mówi, co się stanie) */
+dialog .dialog-actions button.danger-btn { background: var(--warn); color: var(--sheet); }
 dialog .field { margin-top: 10px; }
 
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }

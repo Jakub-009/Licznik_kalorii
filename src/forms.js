@@ -30,9 +30,9 @@ const touch = row => { row.updatedAt = new Date().toISOString(); return row; };
 export async function scanFlow(ctx, purpose) {
   let code;
   try {
-    code = ctx.native.canScan() ? await ctx.native.scanCode() : await ctx.ask('Kod kreskowy', 'Wpisz kod (w telefonie zrobi to aparat)', '', 'numeric');
+    code = ctx.native.canScan() ? await ctx.native.scanCode() : await ctx.ask('Kod kreskowy', 'Wpisz cyfry spod kodu.', '', {inputmode:'numeric', ok:'Szukaj'});
   } catch {
-    ctx.notify('Nie udało się uruchomić aparatu. Sprawdź zgodę na aparat.');
+    ctx.notify('Nie udało się uruchomić aparatu. Sprawdź uprawnienia w ustawieniach telefonu.');
     return;
   }
   if (!code) return;
@@ -45,7 +45,7 @@ export async function scanFlow(ctx, purpose) {
     else ctx.go(`product/${existing.id}/list`);
     return;
   }
-  ctx.notify('Szukanie w Open Food Facts…');
+  ctx.notify('Szukanie produktu…');
   let found = null;
   let offline = false;
   try { found = await lookupBarcode(code, ctx.version); } catch { offline = true; }
@@ -129,7 +129,7 @@ export function add(ctx, ...args) {
     const products = live(data.products);
     if (query) {
       const found = products.filter(row => matches(query, row.name, row.brand)).sort((a, b) => a.name.localeCompare(b.name, 'pl'));
-      return found.map(row => itemRow(row)).join('') || '<li class="empty">Nic nie znaleziono. Zeskanuj kod albo dodaj nowy produkt.</li>';
+      return found.map(row => itemRow(row)).join('') || '<li class="empty">Brak wyników. Zeskanuj kod albo dodaj produkt.</li>';
     }
     let rows;
     if (addFilter === 'favorites') rows = products.filter(row => row.favorite).sort((a, b) => a.name.localeCompare(b.name, 'pl'));
@@ -137,7 +137,7 @@ export function add(ctx, ...args) {
       rows = recentProducts(data);
       if (!rows.length) rows = products.slice().sort((a, b) => a.name.localeCompare(b.name, 'pl'));
     }
-    const empty = {favorites:'Brak ulubionych. Zaznacz gwiazdkę w produkcie.', recent:'Nie ma jeszcze produktów. Zeskanuj kod albo dodaj nowy.'}[addFilter];
+    const empty = {favorites:'Brak ulubionych. Oznacz produkt gwiazdką.', recent:'Brak produktów. Zeskanuj kod albo dodaj nowy.'}[addFilter];
     return rows.length ? rows.map(row => itemRow(row)).join('') : `<li class="empty">${empty}</li>`;
   };
   const itemRow = product => {
@@ -152,7 +152,7 @@ export function add(ctx, ...args) {
     html:`<header class="bar"><button class="ib" data-back aria-label="Zamknij">${icon('x')}</button><h1 tabindex="-1">${html(title)}</h1>
       ${date !== ctx.today ? `<span class="s n" style="padding-right:8px">${html(f.dayMonth(date))}</span>` : ''}</header>
     <main><label class="search">${icon('search', '', 'color:var(--muted)')}<input type="search" placeholder="Szukaj produktu" aria-label="Szukaj produktu" value="${html(addQuery)}" autocomplete="off">
-      <button class="ib scan" data-scan aria-label="Skanuj kod">${icon('scan')}</button></label>
+      <button class="ib scan" data-scan aria-label="Skanuj kod kreskowy">${icon('scan')}</button></label>
       ${chips('filter', [{value:'recent', label:'Ostatnie'}, {value:'favorites', label:'Ulubione'}], addFilter)}
       <ul class="list" style="flex:1">${list()}</ul></main>
     <div class="actions" style="position:sticky;bottom:0;background:var(--bg)"><button class="sec-btn" data-go="quick/${date}${mealSuffix(meal)}">${icon('plus', 'sm')}Szybki wpis</button>
@@ -168,14 +168,13 @@ export function add(ctx, ...args) {
 }
 
 // ───────────── Ilość (arkusz) ─────────────
-// Chipy porcji. Nazwy porcji nie da się poprawnie odmienić („2 kubki”), więc przy własnej nazwie liczba stoi przed gramami.
+// Chipy porcji: zawsze „porcja” (odmienia się poprawnie), z masą. Własna nazwa porcji („kubek”) jest w podtytule arkusza.
 function portionChips(portion, unit) {
   if (!portion) return [50, 100, 200].map(value => ({value, label:`${value} ${unit}`}));
-  const generic = portion.name === 'porcja';
   return [
-    {value:portion.size / 2, label:generic ? '½ porcji' : `½ · ${f.amount(portion.size / 2, unit)}`},
-    {value:portion.size, label:`1 ${portion.name} · ${f.amount(portion.size, unit)}`},
-    {value:portion.size * 2, label:generic ? '2 porcje' : `2 × · ${f.amount(portion.size * 2, unit)}`},
+    {value:portion.size / 2, label:`½ porcji · ${f.amount(portion.size / 2, unit)}`},
+    {value:portion.size, label:`1 porcja · ${f.amount(portion.size, unit)}`},
+    {value:portion.size * 2, label:`2 porcje · ${f.amount(portion.size * 2, unit)}`},
     {value:100, label:'100 ' + unit},
   ];
 }
@@ -238,7 +237,8 @@ function amountSheet(ctx, {product, entry, date, meal: requestedMeal = null}) {
       });
       root.querySelector('[data-save]').addEventListener('click', () => {
         const amount = grams();
-        if (!(amount > 0) || amount > 100000) { input.focus(); ctx.notify('Wpisz ilość większą od 0.'); return; }
+        if (!(amount > 0)) { input.focus(); ctx.notify('Wpisz ilość większą niż 0.'); return; }
+        if (amount > 100000) { input.focus(); ctx.notify(`Maksymalna ilość: ${f.number(100000)} ${unit}.`); return; }
         const chosen = chipValue(root, 'meal') ?? meal;
         const pieces = mode === 'pieces' ? readValue() : null;
         if (entry) {
@@ -273,7 +273,7 @@ export function entry(ctx, id) {
 }
 
 function missingSheet() {
-  return {title:'Nie ma', sheet:true, html:'<h1 id="sheet-title" tabindex="-1">Tego już nie ma</h1><p class="s" style="margin-top:8px">Wpis albo produkt został usunięty.</p><button class="sec-btn" data-back style="margin-top:16px">Zamknij</button>'};
+  return {title:'Nie znaleziono', sheet:true, html:'<h1 id="sheet-title" tabindex="-1">Tego już nie ma</h1><p class="s" style="margin-top:8px">Wpis albo produkt został usunięty.</p><button class="sec-btn" data-back style="margin-top:16px">Zamknij</button>'};
 }
 
 // ───────────── Szybki wpis (arkusz) ─────────────
@@ -283,8 +283,8 @@ export function quick(ctx, ...args) {
   const meal = row ? mealOf(row) : requestedMeal ?? suggestedMeal(ctx.data, date, ctx.today);
   return {
     title:'Szybki wpis', sheet:true, form:true,
-    html:`<h1 id="sheet-title" tabindex="-1">Szybki wpis</h1><p class="s">Gdy nie da się zważyć, np. w restauracji.</p>
-      <div class="form" style="padding:14px 0 0">${field('name', 'Co to było', row?.name ?? '', {inputmode:'text', placeholder:'opcjonalnie'})}
+    html:`<h1 id="sheet-title" tabindex="-1">Szybki wpis</h1><p class="s">Wpisz kalorie bez dodawania produktu.</p>
+      <div class="form" style="padding:14px 0 0">${field('name', 'Nazwa', row?.name ?? '', {inputmode:'text', placeholder:'opcjonalnie'})}
       ${field('kcal', 'Kalorie (kcal)', numberValue(row?.kcal), {big:true, extra:'autofocus'})}
       <div class="grid3">${field('protein', 'Białko (g)', numberValue(row?.protein))}${field('carbs', 'Węglowodany (g)', numberValue(row?.carbs))}${field('fat', 'Tłuszcz (g)', numberValue(row?.fat))}</div>
       ${mealField(meal)}
@@ -327,9 +327,9 @@ export function product(ctx, id = 'new', next = 'list') {
   const nextDate = rest.find(validDate);
   const nextMeal = rest.find(arg => MEALS.includes(arg));
   const andAdd = mode === 'add' || mode === 'pick';
-  const banner = prefill?.source === 'off' ? `<div class="banner">${icon('scan', 'sm')}<span>Dane z Open Food Facts. Sprawdź je z etykietą.</span></div>`
+  const banner = prefill?.source === 'off' ? `<div class="banner">${icon('scan', 'sm')}<span>Dane z Open Food Facts. Porównaj z etykietą.</span></div>`
     : prefill?.notFound ? `<div class="banner">${icon('scan', 'sm')}<span>Tego kodu nie ma w Open Food Facts. Wpisz wartości z etykiety.</span></div>`
-    : prefill?.offline ? `<div class="banner">${icon('alert', 'sm')}<span>Brak internetu – wpisz wartości z etykiety.</span></div>` : '';
+    : prefill?.offline ? `<div class="banner">${icon('alert', 'sm')}<span>Nie udało się sprawdzić kodu. Wpisz wartości z etykiety.</span></div>` : '';
   const moreOpen = Boolean(base.brand || base.barcode);
   return {
     title:existing ? 'Edytuj produkt' : 'Nowy produkt', form:true,
@@ -341,12 +341,12 @@ export function product(ctx, id = 'new', next = 'list') {
         ${chips('unit', [{value:'g', label:'g'}, {value:'ml', label:'ml'}], base.unit, {seg:true})}<span class="err" hidden></span></div>
       <p class="s basis-hint">Na etykiecie zwykle 100 g. Możesz wpisać inną ilość, np. 72 g naleśnika.</p>
       ${field('kcal', 'Kalorie (kcal)', numberValue(base.per100.kcal), {big:true})}
-      <div class="grid3">${field('protein', 'Białko (g)', numberValue(base.per100.protein), {placeholder:'opcj.'})}${field('carbs', 'Węglowodany (g)', numberValue(base.per100.carbs), {placeholder:'opcj.'})}${field('fat', 'Tłuszcz (g)', numberValue(base.per100.fat), {placeholder:'opcj.'})}</div>
+      <div class="grid3">${field('protein', 'Białko (g)', numberValue(base.per100.protein))}${field('carbs', 'Węglowodany (g)', numberValue(base.per100.carbs))}${field('fat', 'Tłuszcz (g)', numberValue(base.per100.fat))}</div>
       <div data-converted class="s n" hidden></div>
       <div data-warning class="hint warn" hidden>${icon('alert', 'sm')}<span></span></div>
       <div class="subhead-row"><span class="subhead">Porcja</span><span class="s">opcjonalnie</span></div>
       <p class="s" style="margin-top:-6px">Np. kromka 35 g – wtedy dodasz produkt w sztukach.</p>
-      <div class="grid2">${field('portionName', 'Nazwa', base.portion?.name ?? '', {inputmode:'text', placeholder:'np. kromka', maxlength:30})}${field('portionSize', 'Waga (g)', numberValue(base.portion?.size), {placeholder:'np. 35'})}</div>
+      <div class="grid2">${field('portionName', 'Nazwa porcji', base.portion?.name ?? '', {inputmode:'text', placeholder:'np. kromka', maxlength:30})}${field('portionSize', 'Waga porcji (g)', numberValue(base.portion?.size), {placeholder:'np. 35'})}</div>
       <details class="more"${moreOpen ? ' open' : ''}><summary>${icon('down', 'sm')}Marka i kod kreskowy</summary>
         <div class="more-body">${field('brand', 'Marka', base.brand ?? '', {inputmode:'text', maxlength:60, placeholder:'opcjonalnie'})}${field('barcode', 'Kod kreskowy', base.barcode ?? '', {inputmode:'numeric', maxlength:20, placeholder:'opcjonalnie'})}</div></details>
       <div class="bottom"><button class="main-btn" type="submit">${andAdd ? 'Zapisz i dodaj' : 'Zapisz'}</button>
@@ -359,7 +359,7 @@ export function product(ctx, id = 'new', next = 'list') {
       const values = () => ({kcal:readNumber(root, 'kcal', {max:10000}), protein:readNumber(root, 'protein', {max:1000}), carbs:readNumber(root, 'carbs', {max:1000}), fat:readNumber(root, 'fat', {max:1000})});
       const refresh = () => {
         const q = basisValue();
-        root.querySelector('[data-field="portionSize"] > span').textContent = `Waga (${unit()})`;
+        root.querySelector('[data-field="portionSize"] > span').textContent = `Waga porcji (${unit()})`;
         const raw = {};
         for (const key of ['kcal', 'protein', 'carbs', 'fat']) {
           const text = root.querySelector(`[name="${key}"]`).value;
@@ -377,7 +377,8 @@ export function product(ctx, id = 'new', next = 'list') {
         const warning = root.querySelector('[data-warning]');
         const suspicious = suspiciousValues(per100);
         warning.hidden = !suspicious;
-        if (suspicious) warning.querySelector('span').textContent = `Wartości się nie zgadzają: z makroskładników wychodzi ${f.kcal(4 * per100.protein + 4 * per100.carbs + 9 * per100.fat)}${other ? ' w 100 ' + unit() : ''}.`;
+        // Porównanie na tej samej ilości, którą wpisano (np. 72 g) – obie liczby z tej samej podstawy.
+        if (suspicious) warning.querySelector('span').textContent = `Sprawdź wartości: z makroskładników wychodzi ${f.kcal(4 * raw.protein + 4 * raw.carbs + 9 * raw.fat)}, wpisano ${f.kcal(raw.kcal)} (na ${other ? f.amount(q, unit()) : '100 ' + unit()}).`;
       };
       bindChips(root, 'unit', () => { refresh(); ctx.dirty(); });
       basisInput.addEventListener('focus', () => basisInput.select());
@@ -403,7 +404,7 @@ export function product(ctx, id = 'new', next = 'list') {
         ctx.dirty();
       });
       root.querySelector('[data-delete]')?.addEventListener('click', async () => {
-        if (!await ctx.confirm('Usunąć produkt?', 'Wcześniejsze wpisy w dzienniku zostaną.', 'Usuń')) return;
+        if (!await ctx.confirm('Usunąć produkt?', 'Wcześniejsze wpisy w dzienniku zostaną.', 'Usuń', 'Anuluj', {danger:true})) return;
         ctx.commit(nextData => { byId(nextData.products, existing.id).deleted = true; }, {then:'back', message:t.deleted});
       });
       form.addEventListener('submit', event => {
@@ -490,11 +491,11 @@ export function dish(ctx, id = 'new', next = 'list') {
       <button class="sec-btn" data-pick>${icon('plus', 'sm')}Dodaj składnik</button>
       <p class="s n" data-totals>${totals()}</p>
       ${field('cooked', 'Waga po ugotowaniu (g)', numberValue(draft.cooked), {placeholder:'np. 680'})}
-      <div data-weigh-hint class="hint" ${draft.cooked ? 'hidden' : ''}>${icon('scale', 'sm')}<span class="s">Wpisz, jeśli danie się gotuje albo piecze – woda odparowuje lub wsiąka. Kanapki i sałatki tego nie potrzebują.</span></div>
+      <div data-weigh-hint class="hint" ${draft.cooked ? 'hidden' : ''}>${icon('scale', 'sm')}<span class="s">Wpisz wagę po ugotowaniu, jeśli różni się od wagi składników.</span></div>
       <section class="inv-card" data-result>${summary()}</section>
       <span class="subhead">Porcja</span>
       <div class="grid2">${field('portionName', 'Nazwa porcji', draft.portion?.name ?? '', {inputmode:'text', placeholder:'np. kanapka', maxlength:30})}${field('pieces', 'Ile sztuk wychodzi', numberValue(draft.pieces), {placeholder:'np. 4'})}</div>
-      ${field('portionSize', 'Waga porcji (g)', numberValue(draft.pieces ? null : draft.portion?.size), {placeholder:draft.pieces ? 'liczona z liczby sztuk' : 'opcjonalnie', extra:draft.pieces ? 'disabled' : ''})}
+      ${field('portionSize', 'Waga porcji (g)', numberValue(draft.pieces ? null : draft.portion?.size), {placeholder:draft.pieces ? 'Automatycznie' : 'opcjonalnie', extra:draft.pieces ? 'disabled' : ''})}
       <div class="bottom"><button class="main-btn" data-save>${mode === 'add' ? 'Zapisz i dodaj' : 'Zapisz'}</button>
       ${existing ? `<button class="sec-btn" data-again>${icon('refresh', 'sm')}Ugotuj ponownie</button><button class="sec-btn" data-copy>${icon('copy', 'sm')}Duplikuj</button>
         <button class="sec-btn danger" data-delete>${icon('trash', 'sm')}Usuń danie</button>` : ''}</div></div>`,
@@ -507,7 +508,7 @@ export function dish(ctx, id = 'new', next = 'list') {
         draft.pieces = pieces > 0 ? pieces : null;
         const sizeInput = root.querySelector('[name="portionSize"]');
         sizeInput.disabled = Boolean(draft.pieces);
-        sizeInput.placeholder = draft.pieces ? 'liczona z liczby sztuk' : 'opcjonalnie';
+        sizeInput.placeholder = draft.pieces ? 'Automatycznie' : 'opcjonalnie';
         if (draft.pieces) sizeInput.value = '';
         const size = Number(String(sizeInput.value).replace(',', '.'));
         const portionName = root.querySelector('[name="portionName"]').value.trim();
@@ -530,10 +531,10 @@ export function dish(ctx, id = 'new', next = 'list') {
       root.querySelector('[data-again]')?.addEventListener('click', () => startCopy({cooked:null}));
       root.querySelector('[data-copy]')?.addEventListener('click', () => {
         startCopy({name:draft.name.trim() + ' – kopia', favorite:false});
-        ctx.notify('Kopia dania – zmień nazwę i składniki');
+        ctx.notify('Kopia dania – możesz zmienić nazwę i składniki');
       });
       root.querySelector('[data-delete]')?.addEventListener('click', async () => {
-        if (!await ctx.confirm('Usunąć danie?', 'Wpisy w dzienniku zostaną.', 'Usuń')) return;
+        if (!await ctx.confirm('Usunąć danie?', 'Wpisy w dzienniku zostaną.', 'Usuń', 'Anuluj', {danger:true})) return;
         ctx.drafts.dish = null;
         ctx.commit(data => { byId(data.products, existing.id).deleted = true; }, {then:'back', message:t.deleted});
       });
@@ -543,7 +544,7 @@ export function dish(ctx, id = 'new', next = 'list') {
         showError(root, 'name', name ? '' : 'Wpisz nazwę');
         const r = result();
         if (!name) return focusFirstError(root);
-        if (!r) { ctx.notify('Dodaj co najmniej 1 składnik.'); return; }
+        if (!r) { ctx.notify('Dodaj co najmniej jeden składnik.'); return; }
         const fields = {
           name:name.slice(0, 80), brand:'', unit:'g', per100:r.per100, portion:portionNow(), barcode:'', favorite:draft.favorite, source:'dish',
           dish:{ingredients:structuredClone(draft.items), cooked:draft.cooked, pieces:draft.pieces},
@@ -597,7 +598,7 @@ export function set(ctx, id = 'new') {
       root.querySelector('[data-pick]').addEventListener('click', () => { sync(); ctx.dirty(false); ctx.go('pick/set'); });
       editor.bind(root, () => { sync(); ctx.dirty(); });
       root.querySelector('[data-delete]')?.addEventListener('click', async () => {
-        if (!await ctx.confirm('Usunąć zestaw?', '', 'Usuń')) return;
+        if (!await ctx.confirm('Usunąć zestaw?', 'Wpisy w dzienniku zostaną.', 'Usuń', 'Anuluj', {danger:true})) return;
         ctx.drafts.set = null;
         ctx.commit(data => { byId(data.sets, existing.id).deleted = true; }, {then:'back', message:t.deleted});
       });
@@ -606,7 +607,7 @@ export function set(ctx, id = 'new') {
         const name = draft.name.trim();
         showError(root, 'name', name ? '' : 'Wpisz nazwę');
         if (!name) return focusFirstError(root);
-        if (!draft.items.length) { ctx.notify('Dodaj co najmniej 1 produkt.'); return; }
+        if (!draft.items.length) { ctx.notify('Dodaj co najmniej jeden produkt.'); return; }
         const fields = {name:name.slice(0, 80), items:structuredClone(draft.items)};
         ctx.commit(data => {
           if (existing) Object.assign(touch(byId(data.sets, existing.id)), fields);
@@ -629,13 +630,13 @@ export function pick(ctx, target = 'dish') {
       const recent = recentProducts(data, 15).filter(row => rows.includes(row));
       rows = recent.concat(rows.filter(row => !recent.includes(row)).sort((a, b) => a.name.localeCompare(b.name, 'pl')));
     }
-    return rows.length ? rows.map(row => productRow(row, {go:`@pick:${row.id}`})).join('') : `<li class="empty">${query ? 'Nic nie znaleziono.' : 'Brak produktów.'} Zeskanuj kod albo dodaj nowy.</li>`;
+    return rows.length ? rows.map(row => productRow(row, {go:`@pick:${row.id}`})).join('') : `<li class="empty">${query ? 'Brak wyników. Zeskanuj kod albo dodaj produkt.' : 'Brak produktów. Zeskanuj kod albo dodaj nowy.'}</li>`;
   };
   return {
     title:target === 'dish' ? 'Dodaj składnik' : 'Dodaj produkt',
     html:`${bar(target === 'dish' ? 'Dodaj składnik' : 'Dodaj produkt')}
     <main><label class="search">${icon('search', '', 'color:var(--muted)')}<input type="search" placeholder="Szukaj produktu" aria-label="Szukaj produktu" value="${html(pickQuery)}" autocomplete="off">
-      <button class="ib scan" data-scan aria-label="Skanuj kod">${icon('scan')}</button></label>
+      <button class="ib scan" data-scan aria-label="Skanuj kod kreskowy">${icon('scan')}</button></label>
       <ul class="list" style="flex:1">${list()}</ul></main>
     <div class="actions" style="position:sticky;bottom:0;background:var(--bg)"><button class="sec-btn dark" data-go="product/new/pick~${target}">${icon('plus', 'sm')}Nowy produkt</button></div>`,
     mount(root) {
@@ -672,7 +673,7 @@ export function water(ctx, date = ctx.today) {
       <button class="main-btn" data-save style="margin-top:16px">Dodaj</button>
       ${rows.length ? `<div style="margin-top:14px"></div>${rows.map(row => `<div style="display:flex;align-items:center;gap:12px;min-height:48px">
         <span class="s n" style="width:48px">${html(row.time)}</span><span class="t n grow">${f.water(row.ml)}</span>
-        <button class="s" data-edit="${row.id}" style="min-height:44px;padding:0 6px">Zmień</button></div>`).join('')}` : ''}`,
+        <button class="s" data-edit="${row.id}" style="min-height:44px;padding:0 6px" aria-label="Edytuj wpis wody: ${html(row.time)}, ${f.water(row.ml)}">Zmień</button></div>`).join('')}` : ''}`,
     mount(root) {
       const input = root.querySelector('[name="ml"]');
       input.addEventListener('focus', () => input.select());
@@ -687,11 +688,16 @@ export function water(ctx, date = ctx.today) {
       });
       for (const button of root.querySelectorAll('[data-edit]')) button.addEventListener('click', async () => {
         const row = byId(data.water, button.dataset.edit);
-        const text = await ctx.ask('Zmień ilość', 'Ilość w ml. Wpisz 0, aby usunąć wpis.', String(row.ml), 'numeric');
+        // Usuwanie osobnym przyciskiem (z „Cofnij”), nie przez wpisanie 0.
+        const text = await ctx.ask('Zmień ilość wody', 'Ilość (ml)', String(row.ml), {inputmode:'numeric', ok:'Zapisz', remove:'Usuń'});
         if (text == null) return;
+        if (text === 'remove') {
+          ctx.commit(next => { byId(next.water, row.id).deleted = true; }, {then:'stay', message:t.deleted});
+          return;
+        }
         const ml = Math.round(Number(text.replace(',', '.')));
-        if (!Number.isFinite(ml) || ml < 0 || ml > 5000) { ctx.notify('Wpisz od 0 do 5000 ml.'); return; }
-        ctx.commit(next => { const item = byId(next.water, row.id); if (ml === 0) item.deleted = true; else { item.ml = ml; touch(item); } }, {then:'stay', message:ml === 0 ? t.deleted : t.saved});
+        if (!Number.isFinite(ml) || ml < 1 || ml > 5000) { ctx.notify('Wpisz od 1 do 5000 ml.'); return; }
+        ctx.commit(next => { const item = byId(next.water, row.id); item.ml = ml; touch(item); }, {then:'stay', message:t.saved});
       });
     },
   };
@@ -705,12 +711,12 @@ export function weigh(ctx) {
   const last = weights[weights.length - 1];
   return {
     title:'Ważenie', sheet:true,
-    html:`<h1 id="sheet-title" tabindex="-1">Ważenie</h1><p class="s">${todayRow ? 'Dzisiejsze ważenie zostanie zastąpione.' : 'Najlepiej rano, przed śniadaniem.'}</p>
+    html:`<h1 id="sheet-title" tabindex="-1">Ważenie</h1><p class="s">${todayRow ? `Dziś: ${f.kg(todayRow.kg)}. Nowy wpis zastąpi poprzedni.` : 'Najlepiej rano, przed śniadaniem.'}</p>
       <div style="margin-top:16px">${amountField('kg', last ? f.editable(last.kg) : '', 'kg', 'Waga w kilogramach')}</div>
       <button class="main-btn" data-save style="margin-top:16px">Zapisz</button>
       ${weights.length ? `<p class="s" style="margin:20px 0 2px">Ostatnie ważenia</p>${weights.slice(-5).reverse().map(row => `<div style="display:flex;align-items:center;gap:12px;min-height:48px">
         <span class="s n" style="width:56px">${html(f.shortDate(row.date))}</span><span class="t n grow">${f.kg(row.kg)}</span>
-        <button class="s" data-remove="${row.id}" style="min-height:44px;padding:0 6px">Usuń</button></div>`).join('')}` : ''}`,
+        <button class="s" data-remove="${row.id}" style="min-height:44px;padding:0 6px" aria-label="Usuń ważenie z ${html(f.shortDate(row.date))}">Usuń</button></div>`).join('')}` : ''}`,
     mount(root) {
       const input = root.querySelector('[name="kg"]');
       input.addEventListener('focus', () => input.select());
@@ -751,18 +757,20 @@ function goalFields(config, weight, {withWeight = false} = {}) {
     ${chips('sex', [{value:'male', label:'Mężczyzna'}, {value:'female', label:'Kobieta'}], config.profile.sex, {seg:true})}
     <div class="grid2">${field('birth', 'Data urodzenia', config.profile.birth, {type:'date', inputmode:'none'})}${field('height', 'Wzrost (cm)', numberValue(config.profile.height))}</div>
     ${withWeight ? field('weight', 'Waga (kg)', numberValue(weight)) : ''}
-    <span class="subhead">Aktywność w ciągu tygodnia</span>
+    <span class="subhead">Aktywność</span>
     <div style="display:flex;flex-direction:column;gap:8px" data-activities>${activityOptions}</div>
-    <p class="s">W razie wątpliwości wybierz niższą. Po 2–3 tygodniach sprawdź w Postępach, czy waga zmienia się zgodnie z kaloriami.</p>
+    <p class="s">W razie wątpliwości wybierz niższą. Po 2–3 tygodniach porównaj w Postępach zmianę wagi z szacunkiem z kalorii.</p>
     <span class="subhead">Cel wagi</span>
     ${chips('direction', ['lose', 'keep', 'gain'].map(value => ({value, label:t.goalDirection[value]})), config.plan.direction, {seg:true})}
-    <div data-rate ${config.plan.direction === 'keep' ? 'hidden' : ''}>${chips('rate', [0.25, 0.5, 0.75, 1].map(rate => ({value:rate, label:f.number(rate, 2) + ' kg tygodniowo'})), config.plan.rate)}</div>`;
+    <div data-rate ${config.plan.direction === 'keep' ? 'hidden' : ''}><span class="s" style="display:block;margin-bottom:6px">Tempo na tydzień</span>${chips('rate', [0.25, 0.5, 0.75, 1].map(rate => ({value:rate, label:f.number(rate, 2) + ' kg'})), config.plan.rate)}</div>`;
 }
 
 function readGoalFields(root, base, {withWeight = false} = {}) {
   const birth = root.querySelector('[name="birth"]').value;
-  const okBirth = validDate(birth) && birth > '1900-01-01' && ageAt(birth, new Date().toISOString().slice(0, 10)) >= 14;
-  showError(root, 'birth', okBirth ? '' : 'Wpisz datę urodzenia');
+  const today = new Date().toISOString().slice(0, 10);
+  const realDate = validDate(birth) && birth > '1900-01-01' && birth <= today;
+  const okBirth = realDate && ageAt(birth, today) >= 14;
+  showError(root, 'birth', okBirth ? '' : !birth ? 'Wpisz datę urodzenia' : !realDate ? 'Sprawdź datę urodzenia' : 'Minimalny wiek: 14 lat');
   const height = readNumber(root, 'height', {required:true, min:120, max:250});
   const weight = withWeight ? readNumber(root, 'weight', {required:true, min:30, max:300}) : null;
   if (!okBirth || height === undefined || height == null || (withWeight && (weight === undefined || weight == null))) { focusFirstError(root); return null; }
@@ -792,20 +800,21 @@ function bindGoalFields(root, onChange) {
 }
 
 function goalPreview(config, weight, today) {
-  if (!config.profile.birth || !config.profile.height || !weight) return '<p class="s">Uzupełnij dane, aby zobaczyć cel.</p>';
+  if (!config.profile.birth || !config.profile.height || !weight) return '<p class="s">Uzupełnij dane, żeby zobaczyć cel.</p>';
   const goal = goalFor(config, weight, today);
-  const change = goal.change ? `, ${goal.change > 0 ? 'plus' : 'minus'} ${f.kcal(Math.abs(goal.change))} na ${f.number(config.plan.rate, 2)} kg tygodniowo` : '';
-  return `<div class="s">Twój cel</div><div class="n b" style="font-size:32px;line-height:40px">${f.kcal(goal.goal)}</div>
-    <div class="s n">Zapotrzebowanie ${f.kcal(goal.tdee)}${change}${goal.floored ? ' · ustawiono najniższy bezpieczny cel' : ''}${goal.manual ? ' · cel wpisany ręcznie' : ''}</div>`;
+  // Przy celu ręcznym bez deficytu/nadwyżki z tempa – liczy się wpisana liczba.
+  const change = goal.change && !goal.manual ? ` · ${goal.change < 0 ? 'deficyt' : 'nadwyżka'} ${f.kcal(Math.abs(goal.change))} dziennie` : '';
+  return `<div class="s">Cel dzienny</div><div class="n b" style="font-size:32px;line-height:40px">${f.kcal(goal.goal)}</div>
+    <div class="s n">Zapotrzebowanie: ${f.kcal(goal.tdee)}${change}${goal.floored && !goal.manual ? ' · zastosowano dolny limit kalorii' : ''}${goal.manual ? ' · cel wpisany ręcznie' : ''}</div>`;
 }
 
 export function goal(ctx) {
   const config = currentConfig(ctx.data) ?? defaultConfig();
   const weight = weightAt(ctx.data, ctx.today);
   return {
-    title:'Cel', form:true,
+    title:'Cel i profil', form:true,
     html:`${bar('Cel i profil')}<div class="form">${goalFields(config, weight)}
-      ${field('manualGoal', 'Własny cel (kcal dziennie)', numberValue(config.manualGoal), {placeholder:'Puste pole = cel wyliczony'})}
+      ${field('manualGoal', 'Własny cel (kcal dziennie)', numberValue(config.manualGoal), {placeholder:'Automatycznie'})}
       <section class="inv-card" data-preview>${goalPreview(config, weight, ctx.today)}</section>
       <p class="s">Zmiana obowiązuje od dziś. Wcześniejsze dni zachowują poprzedni cel.</p>
       <div class="bottom"><button class="main-btn" data-save>Zapisz</button></div></div>`,
@@ -844,14 +853,14 @@ export function macros(ctx) {
   const goal = goalFor(config, weight, ctx.today);
   const preview = (protein, fat) => {
     const targets = macroTargets(goal.goal, weight, {proteinPerKg:protein, fatPercent:fat});
-    return `<div class="s">Przy celu ${f.kcal(goal.goal)}</div><div class="t n b" style="margin-top:4px">Białko ${targets.protein} g · Węglowodany ${targets.carbs} g · Tłuszcz ${targets.fat} g</div>`;
+    return `<div class="s">Przy celu ${f.kcal(goal.goal)}</div><div class="t n b" style="margin-top:4px">Białko ${targets.protein} g · węglowodany ${targets.carbs} g · tłuszcz ${targets.fat} g</div>`;
   };
   return {
     title:'Makroskładniki', form:true,
     html:`${bar('Makroskładniki')}<div class="form">
-      ${field('protein', 'Białko: gramy na kg masy ciała', numberValue(config.macros.proteinPerKg))}
-      ${field('fat', 'Tłuszcz: % dziennych kalorii', numberValue(config.macros.fatPercent))}
-      <p class="s">Węglowodany wypełniają resztę kalorii.</p>
+      ${field('protein', 'Białko (g na kg masy ciała)', numberValue(config.macros.proteinPerKg))}
+      ${field('fat', 'Tłuszcz (% kalorii)', numberValue(config.macros.fatPercent))}
+      <p class="s">Pozostałe kalorie przypadają na węglowodany.</p>
       <section class="inv-card" data-preview>${preview(config.macros.proteinPerKg, config.macros.fatPercent)}</section>
       <div class="bottom"><button class="main-btn" data-save>Zapisz</button></div></div>`,
     mount(root) {
@@ -877,10 +886,10 @@ export function waterGoal_(ctx) {
   const weight = weightAt(ctx.data, ctx.today);
   const auto = weight ? waterGoal(weight) : 2500;
   return {
-    title:'Woda', form:true,
+    title:'Cel wody', form:true,
     html:`${bar('Cel wody')}<div class="form">
-      ${field('ml', 'Cel dzienny (ml)', numberValue(config.waterGoal), {inputmode:'numeric', placeholder:'Puste pole = 35 ml na kg'})}
-      <p class="s n">Z Twojej wagi: ${f.water(auto)}</p>
+      ${field('ml', 'Cel dzienny (ml)', numberValue(config.waterGoal), {inputmode:'numeric', placeholder:'Automatycznie'})}
+      <p class="s n">${weight ? 'Cel według wagi: ' : 'Cel domyślny: '}${f.water(auto)}</p>
       <div class="bottom"><button class="main-btn" data-save>Zapisz</button></div></div>`,
     mount(root) {
       root.addEventListener('input', () => ctx.dirty());
@@ -902,22 +911,24 @@ export function reminders(ctx) {
   const hours = Array.from({length:24}, (_, h) => ({value:h, label:String(h).padStart(2, '0') + ':00'}));
   const select = (name, options, value) => `<label class="field"><span>${name.label}</span><select name="${name.key}">${options.map(option =>
     `<option value="${option.value}" ${String(option.value) === String(value) ? 'selected' : ''}>${html(option.label)}</option>`).join('')}</select></label>`;
-  const foodText = () => `Przypomnij, gdy nic nie wpisano od ${config.meals.gap} godzin, od ${hours[config.meals.from].label} do ${hours[config.meals.to].label}.`;
+  const foodText = () => `Co ${config.meals.gap} godz. bez wpisu, między ${hours[config.meals.from].label} a ${hours[config.meals.to].label}.`;
   return {
     title:'Przypomnienia', form:true,
     html:`${bar('Przypomnienia')}<div class="form">
       <p class="s" data-permission hidden></p>
-      ${head('Jedzenie', 'meals', config.meals.on)}
+      ${head('Posiłki', 'meals', config.meals.on)}
       <p class="s" data-food-text>${foodText()}</p>
       <div class="grid3">${select({key:'foodFrom', label:'Od'}, hours, config.meals.from)}${select({key:'foodTo', label:'Do'}, hours, config.meals.to)}
         ${select({key:'gap', label:'Bez wpisu'}, [2, 3, 4, 5, 6].map(h => ({value:h, label:h + ' h'})), config.meals.gap)}</div>
       ${head('Woda', 'water', config.water.on)}
-      <p class="s">Wyłączają się po osiągnięciu celu wody.</p>
+      <p class="s">Przypomnienia ustają po osiągnięciu celu.</p>
       <div class="grid3">${select({key:'from', label:'Od'}, hours, config.water.from)}${select({key:'to', label:'Do'}, hours, config.water.to)}
         ${select({key:'every', label:'Co'}, [1, 2, 3, 4].map(h => ({value:h, label:h + ' h'})), config.water.every)}</div>
       ${head('Ważenie', 'weigh', config.weigh.on)}
+      <p class="s">Tylko jeśli w tym tygodniu nie było ważenia.</p>
       <div class="grid2">${select({key:'weekday', label:'Dzień'}, t.weekdays.map((day, i) => ({value:i + 1, label:day})), config.weigh.weekday)}${field('weighTime', 'Godzina', config.weigh.time, {type:'time', inputmode:'none'})}</div>
-      ${head('Kopia danych co 30 dni', 'backup', config.backup.on)}
+      ${head('Kopia zapasowa', 'backup', config.backup.on)}
+      <p class="s">Co 30 dni bez eksportu kopii.</p>
       <div class="bottom"><button class="main-btn" data-save>Zapisz</button><button class="sec-btn" data-test>Wyślij powiadomienie testowe</button></div></div>`,
     async mount(root) {
       let permission = 'unknown';
@@ -929,13 +940,16 @@ export function reminders(ctx) {
         root.querySelector('[data-food-text]').textContent = foodText();
       });
       root.querySelector('[data-test]').addEventListener('click', async () => {
-        if (await ctx.native.askPermission() === 'granted') ctx.native.testNotification();
-        else ctx.notify('Włącz powiadomienia dla Kalorio w ustawieniach telefonu.');
+        if (await ctx.native.askPermission() !== 'granted') { ctx.notify('Włącz powiadomienia w ustawieniach telefonu: Aplikacje → Kalorio → Powiadomienia.'); return; }
+        try { if (await ctx.native.testNotification()) ctx.notify('Wysłano powiadomienie testowe'); }
+        catch (error) { console.error('Powiadomienie testowe:', error); ctx.notify('Nie udało się wysłać powiadomienia testowego.'); }
       });
       root.querySelector('[data-save]').addEventListener('click', async () => {
         const from = Number(value('from')), to = Number(value('to'));
         const foodFrom = Number(value('foodFrom')), foodTo = Number(value('foodTo'));
-        if (from > to || foodFrom >= foodTo) { ctx.notify('Godzina „Od” musi być przed „Do”.'); return; }
+        // Posiłki: „Do” musi być później niż „Od”; woda: ta sama godzina = jedno przypomnienie.
+        if (foodFrom >= foodTo) { ctx.notify('Posiłki: godzina „Do” musi być późniejsza niż „Od”.'); return; }
+        if (from > to) { ctx.notify('Woda: godzina „Do” nie może być wcześniejsza niż „Od”.'); return; }
         const next = {
           meals:{on:chipValue(root, 'meals') === 'on', from:foodFrom, to:foodTo, gap:Number(value('gap'))},
           water:{on:chipValue(root, 'water') === 'on', from, to, every:Number(value('every'))},
@@ -947,7 +961,7 @@ export function reminders(ctx) {
       });
       permission = await ctx.native.permissionState();
       const info = root.querySelector('[data-permission]');
-      if (permission === 'unavailable') info.textContent = 'Powiadomienia działają w aplikacji na telefonie.';
+      if (permission === 'unavailable') info.textContent = 'Przypomnienia działają tylko w aplikacji na Androida.';
       else if (permission !== 'granted') info.textContent = 'Brak zgody na powiadomienia. Telefon poprosi o nią przy zapisie.';
       info.hidden = !info.textContent;
     },
@@ -960,11 +974,11 @@ export function welcome(ctx) {
   return {
     title:'Witaj', form:false,
     html:`<header class="top"><div class="grow"><div class="s">Kalorio</div><h1 tabindex="-1">Zaczynamy</h1></div></header>
-    <div class="form"><p class="t">Kilka danych, żeby policzyć Twój cel. Wszystko zostaje w telefonie.</p>
+    <div class="form"><p class="t">Kilka danych, żeby policzyć cel. Dane zostają w telefonie.</p>
       ${goalFields(config, null, {withWeight:true})}
       <section class="inv-card" data-preview>${goalPreview(config, null, ctx.today)}</section>
       <div class="bottom"><button class="main-btn" data-save>Zaczynam</button>
-      <label class="sec-btn">Mam kopię danych – wczytaj<input type="file" accept="application/json,.json" data-import hidden></label></div></div>`,
+      <label class="sec-btn">Wczytaj kopię zapasową<input type="file" accept="application/json,.json" data-import hidden></label></div></div>`,
     mount(root) {
       const preview = () => {
         const read = readGoalFieldsSilently(root, config);

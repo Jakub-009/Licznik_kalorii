@@ -1,6 +1,6 @@
 // Powtarzalne kawałki ekranów.
 import {icon} from './icons.js';
-import {editable} from './format.js';
+import {editable, number} from './format.js';
 import {parseNumber} from '../src/calc.js';
 
 const escapes = {'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'};
@@ -48,9 +48,16 @@ export function readNumber(root, name, {required = false, min = 0, max = 1e6, po
   let error = '';
   if (value == null) error = required ? 'Wpisz wartość' : '';
   else if (!Number.isFinite(value)) error = 'Wpisz liczbę';
-  else if (value < min || value > max || (positive && value <= 0)) error = 'Za mała albo za duża wartość';
+  else if (value < min || value > max || (positive && value <= 0)) error = rangeText(min, max, positive);
   showError(root, name, error);
   return error ? undefined : value;
+}
+
+// Błąd zakresu z prawdziwymi granicami: „Wpisz od 120 do 250”, „Wpisz liczbę większą niż 0”.
+export function rangeText(min, max, positive = false) {
+  const open = max >= 1e6; // bez górnej granicy
+  if (positive && min <= 0) return open ? 'Wpisz liczbę większą niż 0' : `Wpisz liczbę większą niż 0, najwyżej ${number(max, 2)}`;
+  return open ? `Wpisz co najmniej ${number(min, 2)}` : `Wpisz od ${number(min, 2)} do ${number(max, 2)}`;
 }
 
 export function showError(root, name, message) {

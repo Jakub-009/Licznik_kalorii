@@ -242,11 +242,45 @@ test('1.1: plan przypomnień liczy od ostatniego wpisu dzisiaj', () => {
   data.weights.push(row({date:'2026-12-07', kg:95}));
   data.food.push(row({date:'2026-12-09', time:'12:00', amount:100, per100:{kcal:100}, createdAt:new Date(2026, 11, 9, 12, 5).toISOString()}));
   const plan = r.reminderPlan(data, '2026-12-09', new Date(2026, 11, 9, 12, 30));
-  const food = plan.filter(item => item.body.startsWith('Od 4 godzin'));
+  const food = plan.filter(item => item.title === 'Uzupełnij dziennik');
   assert.equal(food[0].at.getHours() * 60 + food[0].at.getMinutes(), 16 * 60 + 5);
   assert.equal(food[0].route, 'add/2026-12-09');
   assert.equal(food.filter(item => item.at.getDate() === 10).length, 3);
-  assert.ok(plan.find(item => item.route === 'water/2026-12-09').body.includes('dziś 0 ml z 3,25 l'));
+  assert.equal(plan.find(item => item.route === 'water/2026-12-09').body, 'Dziś: 0 ml z 3,25 l.');
+});
+
+test('1.3: przypomnienia – tytuł mówi, co się dzieje, treść podaje stan', () => {
+  const data = emptyData();
+  data.settings[0].history = [config];
+  data.weights.push(row({date:'2026-12-07', kg:95}));
+  data.food.push(row({date:'2026-12-09', time:'12:00', amount:100, per100:{kcal:100}, createdAt:new Date(2026, 11, 9, 12, 5).toISOString()}));
+  const plan = r.reminderPlan(data, '2026-12-09', new Date(2026, 11, 9, 12, 30));
+  assert.ok(plan.every(item => item.title !== 'Kalorio'));
+  const today = plan.filter(item => item.title === 'Uzupełnij dziennik' && item.at.getDate() === 9);
+  // Każde dzisiejsze przypomnienie podaje godzinę ostatniego wpisu, a nie stałe „od 4 godzin”.
+  assert.ok(today.length >= 1 && today.every(item => item.body === 'Ostatni wpis: 12:05.'));
+  const tomorrow = plan.find(item => item.title === 'Uzupełnij dziennik' && item.at.getDate() === 10);
+  assert.equal(tomorrow.body, 'Dodaj posiłek, jeśli jeszcze go nie ma w dzienniku.');
+  assert.equal(plan.find(item => item.route === 'water/2026-12-10').body, '');
+  const empty = emptyData();
+  empty.settings[0].history = [config];
+  empty.weights.push(row({date:'2026-12-07', kg:95}));
+  const first = r.reminderPlan(empty, '2026-12-09', new Date(2026, 11, 9, 8, 0)).find(item => item.title === 'Uzupełnij dziennik');
+  assert.equal(first.body, 'Nie ma dziś wpisów.');
+});
+
+test('1.3: kopia niesie datę eksportu do okna „Zastąpić dane?”, ale nie do danych', () => {
+  const back = decodeBackup(encodeBackup(emptyData(), '2026-12-09'));
+  assert.equal(back.exportedAt, '2026-12-09');
+  assert.ok(!Object.keys(back).includes('exportedAt'));
+});
+
+test('1.3: błąd zakresu podaje granice', async () => {
+  const {rangeText} = await import('../ui/components.js');
+  assert.equal(rangeText(120, 250), 'Wpisz od 120 do 250');
+  assert.equal(rangeText(0, 1e6, true), 'Wpisz liczbę większą niż 0');
+  assert.equal(rangeText(0, 100000, true), 'Wpisz liczbę większą niż 0, najwyżej 100\u00a0000');
+  assert.equal(rangeText(0.5, 4), 'Wpisz od 0,5 do 4');
 });
 
 test('1.1: kopia przyjmuje wpisy z godziną i stare wpisy z posiłkiem', () => {

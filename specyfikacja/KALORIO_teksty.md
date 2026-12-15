@@ -1,5 +1,7 @@
 # KALORIO — teksty w aplikacji (wersja 1.1, wdrożone w 1.1.0)
 
+> **Nieaktualne od wersji 1.3.0.** Wersja 1.2 wróciła do posiłków, a 1.3.0 wdrożyła audyt tekstów (15.12.2026). Aktualne brzmienie: dokument „Kalorio – teksty aplikacji (tłumaczenia)” i arkusz „Kalorio_redakcja_tekstow.xlsx”. Ten plik zostaje jako historia ustaleń z 1.1.
+
 Lista wszystkich tekstów, które się zmieniają (po uwagach z 9.12), w formie „jest → będzie”. Teksty, których tu nie ma, zostają bez zmian.
 Wdrożone w wersji 1.1.0 (teksty są w `ui/texts.js` i w plikach ekranów). Odstępstwa od tej listy są opisane w uwagach przy danym wierszu.
 

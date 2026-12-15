@@ -102,6 +102,6 @@ export function saveData(db, previous, next) {
       }
     };
     tx.oncomplete = () => resolve();
-    tx.onabort = () => reject(conflict ? Object.assign(new Error('Dane zmieniły się w innym oknie – pokazano aktualne.'), {conflict:true}) : tx.error);
+    tx.onabort = () => reject(conflict ? Object.assign(new Error('Dane zmieniły się w innym oknie. Wczytano aktualne dane.'), {conflict:true}) : tx.error);
   });
 }
