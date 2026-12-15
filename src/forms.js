@@ -215,6 +215,7 @@ function amountSheet(ctx, {product, entry, date, meal: requestedMeal = null}) {
       ${entry ? `<button class="sec-btn danger" data-delete>${icon('trash', 'sm')}Usuń</button>` : ''}</div>`,
     mount(root) {
       const input = root.querySelector('[name="amount"]');
+      bindChips(root, 'meal', () => ctx.dirty());
       const readValue = () => { const value = Number(String(input.value).replace(',', '.').replace(/\s/g, '')); return Number.isFinite(value) ? value : NaN; };
       const grams = () => mode === 'pieces' ? readValue() * portion.size : readValue();
       const update = () => {
