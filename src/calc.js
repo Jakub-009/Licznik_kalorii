@@ -1,6 +1,7 @@
 // Wszystkie obliczenia aplikacji (specyfikacja funkcjonalna, sekcja 7). Czyste funkcje, bez DOM – łatwe do testów.
 
-export const MEALS = ['breakfast', 'lunch', 'dinner', 'snacks'];
+// Posiłki (wersja 1.2). Klucze breakfast, lunch, dinner, snacks są te same co w wersji 1.0.
+export const MEALS = ['breakfast', 'brunch', 'lunch', 'tea', 'dinner', 'snacks'];
 export const ACTIVITY = {low: 1.2, light: 1.375, moderate: 1.55, high: 1.725};
 export const KCAL_PER_KG = 7700;
 
@@ -115,19 +116,12 @@ export function dayBalance(goal, eaten) {
   return {left, over: left < 0, shown: Math.abs(roundHalfUp(left))};
 }
 
-export function defaultMeal(hour) {
-  if (hour < 11) return 'breakfast';
-  if (hour < 16) return 'lunch';
-  if (hour < 21) return 'dinner';
-  return 'snacks';
-}
-
 // ───────────── godzina wpisu (wersja 1.1: jedna lista zamiast posiłków) ─────────────
 export const validTime = value => typeof value === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(value);
 export const clockText = (date = new Date()) => String(date.getHours()).padStart(2, '0') + ':' + String(date.getMinutes()).padStart(2, '0');
 export const minutesOf = time => Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
 export const timeFromMinutes = minutes => String(Math.floor(minutes / 60)).padStart(2, '0') + ':' + String(minutes % 60).padStart(2, '0');
-const MEAL_TIMES = {breakfast:'08:00', lunch:'13:00', dinner:'18:00', snacks:'16:00'};
+export const MEAL_TIMES = {breakfast:'08:00', brunch:'10:30', lunch:'13:00', tea:'16:30', dinner:'18:00', snacks:'16:00'};
 
 // Wpisy z wersji 1.0 nie mają godziny: godzina dodania, jeśli wpis dodano tego samego dnia, inaczej typowa godzina posiłku.
 export function legacyTime(row) {
@@ -136,6 +130,21 @@ export function legacyTime(row) {
   if (created && !Number.isNaN(created.getTime()) && isoDate(created) === row.date) return clockText(created);
   return MEAL_TIMES[row.meal] ?? '12:00';
 }
+
+// ───────────── posiłek wpisu (wersja 1.2) ─────────────
+// Posiłek z godziny: do 10:00 śniadanie, do 12:00 II śniadanie, do 16:00 obiad, do 18:00 podwieczorek, do 22:00 kolacja, później przekąski.
+export function mealForTime(time) {
+  const minutes = validTime(time) ? minutesOf(time) : 12 * 60;
+  if (minutes < 4 * 60) return 'snacks';
+  if (minutes < 10 * 60) return 'breakfast';
+  if (minutes < 12 * 60) return 'brunch';
+  if (minutes < 16 * 60) return 'lunch';
+  if (minutes < 18 * 60) return 'tea';
+  if (minutes < 22 * 60) return 'dinner';
+  return 'snacks';
+}
+// Wpisy z wersji 1.1 nie mają posiłku – liczony z godziny.
+export const mealOf = row => MEALS.includes(row.meal) ? row.meal : mealForTime(legacyTime(row));
 
 // ───────────── 7.5 tydzień, trend, tempo ─────────────
 // days: Map data → {eaten, goal, tdee} tylko dla dni z wpisami jedzenia. Zakończone dni = przed dzisiaj.

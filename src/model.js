@@ -1,5 +1,5 @@
 // Dane aplikacji widziane „po ludzku”: cel w danym dniu, wpisy dnia, tydzień. Czyste funkcje (bez DOM i bazy).
-import {addDays, goalFor, legacyTime, macroTargets, sumEntries, waterGoal} from './calc.js';
+import {addDays, clockText, entryValues, goalFor, legacyTime, macroTargets, MEALS, mealForTime, mealOf, sumEntries, waterGoal} from './calc.js';
 
 export const live = rows => rows.filter(row => !row.deleted);
 export const byId = (rows, id) => rows.find(row => row.id === id && !row.deleted) ?? null;
@@ -52,9 +52,27 @@ export function waterGoalAt(data, date) {
   return weight ? waterGoal(weight) : 2500;
 }
 
-// Wpisy dnia od najwcześniejszej godziny.
+// Wpisy dnia: według posiłku (śniadanie → przekąski), w posiłku w kolejności dodania.
 export const foodOn = (data, date) => live(data.food).filter(row => row.date === date)
-  .sort((a, b) => legacyTime(a).localeCompare(legacyTime(b)) || a.createdAt.localeCompare(b.createdAt));
+  .sort((a, b) => MEALS.indexOf(mealOf(a)) - MEALS.indexOf(mealOf(b)) || legacyTime(a).localeCompare(legacyTime(b)) || a.createdAt.localeCompare(b.createdAt));
+
+// Posiłki dnia, tylko te z wpisami: [{meal, rows, kcal}].
+export function mealsOn(entries) {
+  return MEALS.map(meal => {
+    const rows = entries.filter(row => mealOf(row) === meal);
+    return {meal, rows, kcal:rows.reduce((sum, row) => sum + entryValues(row).kcal, 0)};
+  }).filter(group => group.rows.length);
+}
+
+// Posiłek proponowany przy nowym wpisie. Kilka produktów pod rząd (do 45 minut) trafia do tego samego posiłku;
+// poza tym na dziś – z godziny, na wcześniejszy dzień – posiłek ostatnio dodanego wpisu tego dnia albo śniadanie.
+export function suggestedMeal(data, date, today, now = new Date()) {
+  const rows = live(data.food).filter(row => row.date === date).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const last = rows[0];
+  if (last && now - new Date(last.createdAt) < 45 * 60000) return mealOf(last);
+  if (date === today) return mealForTime(clockText(now));
+  return last ? mealOf(last) : 'breakfast';
+}
 export const waterOn = (data, date) => live(data.water).filter(row => row.date === date)
   .sort((a, b) => a.time.localeCompare(b.time) || a.createdAt.localeCompare(b.createdAt));
 
@@ -112,6 +130,14 @@ export function recentProducts(data, limit = 30) {
   return result;
 }
 
+// Ile razy produkt był wpisany w ostatnich dniach (do listy „Często”): productId → liczba wpisów.
+export function useCounts(data, today, days = 90) {
+  const from = addDays(today, -days);
+  const counts = new Map();
+  for (const row of live(data.food)) if (row.productId && row.date >= from) counts.set(row.productId, (counts.get(row.productId) ?? 0) + 1);
+  return counts;
+}
+
 // Ostatni wpis produktu: ilość (g) i ewentualnie liczba sztuk.
 export function lastUse(data, productId) {
   const rows = live(data.food).filter(row => row.productId === productId).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -141,9 +167,9 @@ export function lastWater(data) {
 
 // Wpis do dziennika z produktu: kopia wartości z chwili dodania (zasada 3.2).
 // pieces: liczba sztuk, gdy ilość wpisano w porcjach (np. 2 × kanapka) – wtedy amount = sztuki × waga porcji.
-export function entryFromProduct(product, amount, time, date, pieces = null) {
+export function entryFromProduct(product, amount, time, date, pieces = null, meal = mealForTime(time)) {
   return {
-    date, time, productId:product.id, name:product.name, brand:product.brand ?? '', unit:product.unit,
+    date, time, meal, productId:product.id, name:product.name, brand:product.brand ?? '', unit:product.unit,
     amount, per100:{...product.per100}, quick:false,
     pieces:pieces > 0 && product.portion ? pieces : null, portionName:pieces > 0 && product.portion ? product.portion.name : null,
   };

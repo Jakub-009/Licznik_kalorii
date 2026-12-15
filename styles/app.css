@@ -76,8 +76,19 @@ button.row:active, a.row:active { background: color-mix(in srgb, var(--ink) 6%, 
 .meals .mh { display: flex; align-items: center; gap: 2px; min-height: 52px; padding: 4px 8px 0 16px; }
 .meals .mh .name { font-weight: 600; }
 .meals .more { width: 40px; color: var(--ink); }
-.meals .entry { min-height: 48px; }
-.meals .time { width: 40px; flex: none; }
+.meals .entry { min-height: 48px; padding-left: 41px; }
+/* Posiłek w karcie Posiłki: ikona, nazwa, suma kcal, mały „+”. Puste posiłki nie są pokazywane. */
+.meal + .meal { margin-top: 6px; }
+.mealh { display: flex; align-items: center; gap: 2px; padding: 2px 8px 0 0; }
+.mname { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 8px 0 16px; font-size: 14px; font-weight: 600; }
+.mname .s { font-weight: 400; }
+.mname:active { opacity: .6; }
+.mplus { width: 32px; height: 32px; border-radius: 16px; background: var(--raised); color: var(--ink); display: inline-flex; align-items: center; justify-content: center;
+  flex: none; position: relative; }
+.mplus::after { content: ""; position: absolute; inset: -6px; }
+.meal-field { display: flex; flex-direction: column; gap: 8px; }
+.meal-field .chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.meal-field .chip { justify-content: center; padding: 0 6px; min-height: 38px; border-radius: 19px; }
 .meals .kc { font-weight: 500; }
 .meals .kc small { font-size: 12px; font-weight: 400; color: var(--muted); }
 .first-add { padding: 6px 16px 8px; }
@@ -148,6 +159,33 @@ button.row:active, a.row:active { background: color-mix(in srgb, var(--ink) 6%, 
 .time-row { display: flex; align-items: center; gap: 8px; min-height: 46px; padding: 0 6px 0 16px; border-radius: 14px; background: var(--card); }
 .time-row input { border: 0; outline: 0; background: none; height: 44px; padding: 0 8px; font-size: 15px; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
 .bottom { margin-top: auto; padding-top: 8px; display: flex; flex-direction: column; gap: 10px; }
+
+/* ───── Produkty: przyklejona wyszukiwarka, grupy według litery ───── */
+.sticky-search { position: sticky; top: var(--safe-top); z-index: 3; background: var(--bg); margin: -2px calc(-1 * var(--pad)) 0; padding: 2px var(--pad) 8px;
+  display: flex; flex-direction: column; gap: 10px; }
+.groups { display: flex; flex-direction: column; gap: 6px; }
+.group .letter { font-size: 13px; line-height: 18px; font-weight: 600; color: var(--muted); margin: 6px 6px 6px; }
+.group .list.card { margin: 0; padding: 4px 0; }
+.group .list.card .row { min-height: 52px !important; }
+
+/* ───── Nowy produkt ───── */
+.basis { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-height: 54px; padding: 4px 5px 4px 16px; border-radius: 16px; background: var(--card); }
+.basis > span:first-child { font-size: 15px; }
+.basis input { width: 72px; height: 40px; border: 0; outline: 0; border-radius: 12px; background: var(--raised); padding: 0 10px; font-size: 17px; font-weight: 600;
+  color: var(--ink); text-align: right; }
+.basis .seg { width: 104px; background: var(--raised); padding: 3px; }
+.basis .seg .chip { min-height: 32px; }
+.basis .err { flex-basis: 100%; font-size: 13px; color: var(--warn); }
+.basis.invalid input { box-shadow: inset 0 -2px 0 var(--warn); }
+.basis-hint { margin: -4px 4px 2px; }
+.subhead-row { display: flex; align-items: baseline; gap: 8px; margin-top: 6px; }
+.subhead-row .subhead { margin: 0; }
+details.more { border-radius: 16px; }
+details.more summary { list-style: none; display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 14px; font-weight: 500; color: var(--muted); cursor: pointer; }
+details.more summary::-webkit-details-marker { display: none; }
+details.more summary svg { transition: transform .2s; transform: rotate(-90deg); }
+details.more[open] summary svg { transform: none; }
+.more-body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding-bottom: 4px; }
 
 /* ───── pola ───── */
 .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }

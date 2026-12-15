@@ -2,6 +2,9 @@
 export const t = {
   appName: 'Kalorio',
   tabs: {today:'Dziś', progress:'Postępy', products:'Produkty'},
+  meals: {breakfast:'Śniadanie', brunch:'II śniadanie', lunch:'Obiad', tea:'Podwieczorek', dinner:'Kolacja', snacks:'Przekąski'},
+  mealsTo: {breakfast:'do śniadania', brunch:'do II śniadania', lunch:'do obiadu', tea:'do podwieczorku', dinner:'do kolacji', snacks:'do przekąsek'},
+  mealIcons: {breakfast:'sunrise', brunch:'sun', lunch:'utensils', tea:'coffee', dinner:'moon', snacks:'cookie'},
   activity: {
     low: ['Mała', 'praca siedząca, bez treningów'],
     light: ['Lekka', 'treningi 1–3 razy w tygodniu'],

@@ -1,6 +1,6 @@
 // Ekrany główne: Dziś, Postępy, Produkty, Ustawienia, Kopia danych.
-import {addDays, ageAt, balanceChange14, isoDate, dayBalance, entryValues, legacyTime, matches, parseDate, trendAt, validDate, weekStart, weekSummary, weightChange14} from './calc.js';
-import {byId, copySources, currentConfig, daySummary, daysWithFood, goalAt, live, loggedDays, settingsOf, sortedWeights, weightAt} from './model.js';
+import {addDays, ageAt, balanceChange14, isoDate, dayBalance, entryValues, legacyTime, matches, mealOf, parseDate, trendAt, validDate, weekStart, weekSummary, weightChange14} from './calc.js';
+import {byId, copySources, currentConfig, daySummary, daysWithFood, goalAt, live, loggedDays, mealsOn, settingsOf, sortedWeights, useCounts, weightAt} from './model.js';
 import {record} from './db.js';
 import {decodeBackup} from './backup.js';
 import {scanFlow} from './forms.js';
@@ -90,11 +90,16 @@ export function today(ctx, requested = ctx.today) {
   const rows = day.entries;
   const canCopy = copySources(data, date, 1).length > 0;
   const copyLink = canCopy ? `<button class="link" data-copy>${rows.length ? 'Kopiuj dzień' : 'Kopiuj z innego dnia'}</button>` : '';
-  const list = rows.map(row => {
+  const entryRow = row => {
     const sub = row.quick ? 'Szybki wpis' : row.pieces && row.portionName ? `${f.number(row.pieces, 1)} × ${row.portionName} · ${f.amount(row.amount, row.unit)}` : f.amount(row.amount, row.unit);
-    return `<button class="row entry" data-go="entry/${row.id}"><span class="time s n">${html(legacyTime(row))}</span><div class="grow"><div class="t">${html(row.name || 'Szybki wpis')}</div><div class="s n">${html(sub)}</div></div>
+    return `<button class="row entry" data-go="entry/${row.id}"><div class="grow"><div class="t">${html(row.name || 'Szybki wpis')}</div><div class="s n">${html(sub)}</div></div>
       <div class="right kc n">${f.kcalNumber(entryValues(row).kcal)} <small>kcal</small></div></button>`;
-  }).join('');
+  };
+  // Tylko posiłki z wpisami – pustych nie ma na liście. Nazwa posiłku otwiera jego menu, „+” dodaje do niego.
+  const list = mealsOn(rows).map(group => `<div class="meal"><div class="mealh">
+      <button class="mname" data-meal-menu="${group.meal}">${icon(t.mealIcons[group.meal], 'sm')}<span class="grow">${t.meals[group.meal]}</span><span class="s n">${f.kcal(group.kcal)}</span></button>
+      <button class="mplus" data-go="add/${date}/${group.meal}" aria-label="Dodaj ${t.mealsTo[group.meal]}">${icon('plus', 'sm')}</button></div>
+    ${group.rows.map(entryRow).join('')}</div>`).join('');
   const meals = `<section class="card meals" aria-label="Posiłki"><div class="mh"><span class="t name grow">Posiłki</span>${copyLink}
       ${rows.length ? `<button class="ib more" data-menu aria-label="Więcej">${icon('more')}</button><button class="add" data-go="add/${date}" aria-label="Dodaj posiłek">${icon('plus')}</button>` : ''}</div>
     ${rows.length ? list : `<div class="first-add"><button class="sec-btn dark" data-go="add/${date}">${icon('plus', 'sm')}Dodaj posiłek</button></div>`}</section>`;
@@ -127,14 +132,15 @@ export function today(ctx, requested = ctx.today) {
       });
       root.querySelector('[data-copy]')?.addEventListener('click', () => copyDay(ctx, date));
       root.querySelector('[data-menu]')?.addEventListener('click', () => dayMenu(ctx, date));
+      for (const button of root.querySelectorAll('[data-meal-menu]')) button.addEventListener('click', () => mealMenu(ctx, date, button.dataset.mealMenu));
     },
   };
 }
 
 function copyRows(next, rows, date) {
   for (const row of rows) {
-    const {id, createdAt, updatedAt, meal, ...rest} = row;
-    next.food.push(record({...rest, time:legacyTime(row), date}));
+    const {id, createdAt, updatedAt, ...rest} = row;
+    next.food.push(record({...rest, meal:mealOf(row), time:legacyTime(row), date}));
   }
 }
 
@@ -151,22 +157,30 @@ async function copyDay(ctx, date) {
 async function dayMenu(ctx, date) {
   const rows = daySummary(ctx.data, date).entries;
   if (!rows.length) return;
-  const options = [{value:'set', label:'Zapisz jako zestaw'}];
+  const options = [];
   if (date !== ctx.today) options.push({value:'today', label:'Kopiuj na dziś'});
   options.push({value:'clear', label:'Usuń wszystkie wpisy z dnia'});
   const choice = await ctx.choose(dayTitle(date, ctx.today), options);
-  if (choice === 'set') {
-    const products = rows.filter(row => !row.quick);
-    if (!products.length) { ctx.notify('Szybkich wpisów nie da się zapisać w zestawie.'); return; }
-    const name = await ctx.ask('Nowy zestaw', 'Nazwa zestawu');
-    if (!name) return;
-    ctx.commit(next => {
-      next.sets.push(record({name, items:products.map(row => ({productId:row.productId, name:row.name, unit:row.unit, amount:row.amount, per100:{...row.per100}}))}));
-    }, {then:'stay', message:'Zapisano zestaw'});
-  } else if (choice === 'today') {
+  if (choice === 'today') {
     ctx.commit(next => copyRows(next, rows, ctx.today), {then:'stay', message:'Skopiowano na dziś'});
   } else if (choice === 'clear') {
     if (!await ctx.confirm('Usunąć wszystkie wpisy?', f.counted(rows.length, t.foodEntries) + ' z dnia ' + f.dayMonth(date) + '.', 'Usuń')) return;
+    ctx.commit(next => { for (const row of next.food) if (rows.some(item => item.id === row.id)) row.deleted = true; }, {then:'stay', message:t.deleted});
+  }
+}
+
+// Menu posiłku (dotknięcie nazwy): dodaj, kopiuj na dziś, usuń wpisy posiłku.
+async function mealMenu(ctx, date, meal) {
+  const rows = daySummary(ctx.data, date).entries.filter(row => mealOf(row) === meal);
+  if (!rows.length) return;
+  const options = [{value:'add', label:'Dodaj ' + t.mealsTo[meal]}];
+  if (date !== ctx.today) options.push({value:'today', label:'Kopiuj na dziś'});
+  options.push({value:'clear', label:'Usuń wpisy z posiłku'});
+  const choice = await ctx.choose(t.meals[meal], options);
+  if (choice === 'add') ctx.go(`add/${date}/${meal}`);
+  else if (choice === 'today') ctx.commit(next => copyRows(next, rows, ctx.today), {then:'stay', message:'Skopiowano na dziś'});
+  else if (choice === 'clear') {
+    if (!await ctx.confirm('Usunąć wpisy z posiłku?', `${t.meals[meal]} · ${f.counted(rows.length, t.foodEntries)}`, 'Usuń')) return;
     ctx.commit(next => { for (const row of next.food) if (rows.some(item => item.id === row.id)) row.deleted = true; }, {then:'stay', message:t.deleted});
   }
 }
@@ -259,33 +273,54 @@ export function setRow(set, go) {
     <div class="s">Zestaw · ${f.counted(set.items.length, t.products)}</div></div><div class="right"><div class="t n b">${f.kcalNumber(kcal)}</div><div class="s">kcal</div></div></button></li>`;
 }
 
-export function products(ctx, filter = 'products') {
+// Lista produktów: wyszukiwarka przyklejona u góry; A–Z z literami, Często (ostatnie 90 dni) albo Ulubione.
+const productsIn = {one:'produkcie', few:'produktach', many:'produktach', other:'produktu'};
+const firstLetter = name => {
+  const letter = name.trim().charAt(0).toLocaleUpperCase('pl');
+  return /\p{L}/u.test(letter) ? letter : '#';
+};
+export function products(ctx, requested = 'az') {
   const {data} = ctx;
+  const mode = ['az', 'often', 'favorites'].includes(requested) ? requested : 'az';
+  const all = live(data.products).sort((a, b) => a.name.localeCompare(b.name, 'pl'));
+  const sets = live(data.sets).sort((a, b) => a.name.localeCompare(b.name, 'pl'));
+  const go = row => row.source === 'dish' ? 'dish/' + row.id : 'product/' + row.id + '/list';
+  const rowsOf = (rows, options = () => ({})) => rows.map(row => productRow(row, {go:go(row), ...options(row)})).join('');
+  const group = (label, inner) => `<div class="group">${label ? `<div class="letter">${html(label)}</div>` : ''}<ul class="list card">${inner}</ul></div>`;
+  const empty = text => `<p class="empty">${text}</p>`;
   const list = () => {
     const query = productsQuery.trim();
-    const all = live(data.products).sort((a, b) => a.name.localeCompare(b.name, 'pl'));
-    if (filter === 'sets') {
-      const sets = live(data.sets).filter(row => !query || matches(query, row.name)).sort((a, b) => a.name.localeCompare(b.name, 'pl'));
-      return sets.length ? sets.map(row => setRow(row, 'set/' + row.id)).join('') : `<li class="empty">${query ? 'Nic nie znaleziono.' : 'Brak zestawów.'}</li>`;
+    if (query) {
+      const found = all.filter(row => matches(query, row.name, row.brand));
+      return found.length ? group('', rowsOf(found)) : empty('Nic nie znaleziono.');
     }
-    const rows = all.filter(row => (filter === 'dishes') === (row.source === 'dish') && (!query || matches(query, row.name, row.brand)));
-    if (!rows.length) return `<li class="empty">${query ? 'Nic nie znaleziono.' : filter === 'dishes' ? 'Brak dań. Danie to własny przepis liczony ze składników.' : 'Brak produktów. Zeskanuj kod albo dodaj nowy.'}</li>`;
-    return rows.map(row => productRow(row, {go: row.source === 'dish' ? 'dish/' + row.id : 'product/' + row.id + '/list'})).join('');
+    if (!all.length) return empty('Brak produktów. Zeskanuj kod albo dodaj nowy.');
+    if (mode === 'favorites') {
+      const rows = all.filter(row => row.favorite);
+      return rows.length ? group('', rowsOf(rows)) : empty('Brak ulubionych. Zaznacz gwiazdkę w produkcie.');
+    }
+    if (mode === 'often') {
+      const counts = useCounts(data, ctx.today);
+      const rows = all.filter(row => counts.has(row.id)).sort((a, b) => counts.get(b.id) - counts.get(a.id) || a.name.localeCompare(b.name, 'pl'));
+      return rows.length ? group('', rowsOf(rows, row => ({sub:f.counted(counts.get(row.id), {one:'raz', few:'razy', many:'razy', other:'razy'}) + ' w ostatnich 90 dniach'}))) : empty('Nic nie wpisano w ostatnich 90 dniach.');
+    }
+    const letters = new Map();
+    for (const row of all) letters.set(firstLetter(row.name), (letters.get(firstLetter(row.name)) ?? []).concat(row));
+    // Stare zestawy (z wersji 1.1) zostają widoczne, żeby można je było usunąć.
+    return [...letters].map(([letter, rows]) => group(letter, rowsOf(rows))).join('')
+      + (sets.length ? group('Zestawy', sets.map(row => setRow(row, 'set/' + row.id)).join('')) : '');
   };
-  const newLabel = {products:'Nowy produkt', dishes:'Nowe danie', sets:'Nowy zestaw'}[filter];
-  const newRoute = {products:'product/new/list', dishes:'dish/new', sets:'set/new'}[filter];
   return {
     title:'Produkty', tab:'products',
-    html:`<header class="top"><h1 class="grow" tabindex="-1">Produkty</h1>${settingsButton}</header>
-    <main><label class="search">${icon('search', '', 'color:var(--muted)')}<input type="search" placeholder="Szukaj" aria-label="Szukaj" value="${html(productsQuery)}" autocomplete="off">
+    html:`<header class="top"><h1 class="grow" tabindex="-1">Produkty</h1><button class="add" data-go="product/new/list" aria-label="Nowy produkt" style="margin-right:4px">${icon('plus')}</button>${settingsButton}</header>
+    <main><div class="sticky-search"><label class="search">${icon('search', '', 'color:var(--muted)')}<input type="search" placeholder="Szukaj w ${f.counted(all.length, productsIn)}" aria-label="Szukaj produktu" value="${html(productsQuery)}" autocomplete="off">
       <button class="ib scan" data-scan aria-label="Skanuj kod">${icon('scan')}</button></label>
-      ${chips('filter', [{value:'products', label:'Produkty'}, {value:'dishes', label:'Dania'}, {value:'sets', label:'Zestawy'}], filter)}
-      <ul class="list">${list()}</ul>
-      <button class="sec-btn dark" data-go="${newRoute}">${icon('plus', 'sm')}${newLabel}</button></main>`,
+      ${chips('mode', [{value:'az', label:'A–Z'}, {value:'often', label:'Często'}, {value:'favorites', label:'Ulubione'}], mode)}</div>
+      <div data-list class="groups">${list()}</div></main>`,
     mount(root) {
       const input = root.querySelector('input[type="search"]');
-      input.addEventListener('input', () => { productsQuery = input.value; root.querySelector('.list').innerHTML = list(); });
-      bindChips(root, 'filter', value => ctx.replace('products/' + value));
+      input.addEventListener('input', () => { productsQuery = input.value; root.querySelector('[data-list]').innerHTML = list(); });
+      bindChips(root, 'mode', value => { productsQuery = ''; ctx.replace('products/' + value); });
       root.querySelector('[data-scan]').addEventListener('click', () => scanFlow(ctx, {kind:'products'}));
     },
   };

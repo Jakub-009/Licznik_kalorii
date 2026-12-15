@@ -1,7 +1,7 @@
 // Formularze i arkusze: Dodaj, Ilość, wpis, szybki wpis, produkt, danie, zestaw, wybór składnika, woda, ważenie, cel, makro,
 // przypomnienia, kreator pierwszego uruchomienia.
-import {ACTIVITY, ageAt, clockText, dishPer100, pieceSize, toPieces, entryValues, goalFor, legacyTime, macroTargets, matches, MEALS, per100FromAmount, suspiciousValues, validDate, validTime, waterGoal} from './calc.js';
-import {byId, currentConfig, daySummary, entryFromProduct, frequentWater, lastUse, lastWater, live, recentProducts, settingsOf, sortedWeights, waterOn, weightAt} from './model.js';
+import {ACTIVITY, ageAt, clockText, dishPer100, pieceSize, toPieces, entryValues, goalFor, legacyTime, macroTargets, matches, MEALS, MEAL_TIMES, mealOf, per100FromAmount, suspiciousValues, validDate, waterGoal} from './calc.js';
+import {byId, currentConfig, daySummary, entryFromProduct, frequentWater, lastUse, lastWater, live, recentProducts, settingsOf, sortedWeights, suggestedMeal, waterOn, weightAt} from './model.js';
 import {record} from './db.js';
 import {lookupBarcode} from './off.js';
 import {productRow, setRow} from './views.js';
@@ -11,23 +11,22 @@ import {icon} from '../ui/icons.js';
 import {t} from '../ui/texts.js';
 
 const nowTime = () => clockText();
-// Trasy z wersji 1.0 miały posiłek przed datą (add/śniadanie/data) – posiłek jest pomijany.
-const skipMeal = args => MEALS.includes(args[0]) ? args.slice(1) : args;
+// Argumenty trasy w dowolnej kolejności: data, posiłek i reszta (id). Trasy z wersji 1.0 miały posiłek przed datą.
+function routeArgs(args) {
+  return {date:args.find(validDate), meal:args.find(arg => MEALS.includes(arg)) ?? null, rest:args.filter(arg => !validDate(arg) && !MEALS.includes(arg))};
+}
+const mealSuffix = meal => meal ? '/' + meal : '';
 
-// Pole „Godzina”: przy nowym wpisie na dziś z dopiskiem „teraz”.
-function timeField(value, showNow) {
-  return `<label class="time-row"><span class="grow">Godzina</span>${showNow ? '<span class="s" data-now>teraz</span>' : ''}
-    <input type="time" name="time" value="${html(value)}" aria-label="Godzina" required></label>`;
+// Wybór posiłku (zamiast godziny): sześć przycisków w dwóch rzędach.
+function mealField(meal) {
+  return `<div class="meal-field"><span class="s">Posiłek</span>${chips('meal', MEALS.map(value => ({value, label:t.meals[value]})), meal)}</div>`;
 }
-function bindTimeField(root) {
-  const input = root.querySelector('[name="time"]');
-  input.addEventListener('input', () => { const now = root.querySelector('[data-now]'); if (now) now.hidden = true; });
-  return () => validTime(input.value) ? input.value : null;
-}
+// Godzina zapisywana przy wpisie (do przypomnień): na dziś bieżąca, na inny dzień – typowa godzina posiłku.
+const entryTime = (ctx, date, meal) => date === ctx.today ? nowTime() : MEAL_TIMES[meal];
 const touch = row => { row.updatedAt = new Date().toISOString(); return row; };
 
 // ───────────── skaner: wspólny przebieg dla Dodaj, Produktów i składników ─────────────
-// purpose: {kind:'add', date} | {kind:'pick', target} | {kind:'products'}
+// purpose: {kind:'add', date, meal} | {kind:'pick', target} | {kind:'products'}
 export async function scanFlow(ctx, purpose) {
   let code;
   try {
@@ -39,9 +38,9 @@ export async function scanFlow(ctx, purpose) {
   if (!code) return;
   code = code.replace(/\s/g, '');
   const existing = live(ctx.data.products).find(row => row.barcode === code);
-  const next = purpose.kind === 'add' ? `add~${purpose.date}` : purpose.kind === 'pick' ? `pick~${purpose.target}` : 'list';
+  const next = purpose.kind === 'add' ? `add~${purpose.date}${purpose.meal ? '~' + purpose.meal : ''}` : purpose.kind === 'pick' ? `pick~${purpose.target}` : 'list';
   if (existing) {
-    if (purpose.kind === 'add') ctx.go(`amount/${existing.id}/${purpose.date}`);
+    if (purpose.kind === 'add') ctx.go(`amount/${existing.id}/${purpose.date}${mealSuffix(purpose.meal)}`);
     else if (purpose.kind === 'pick') { addToDraft(ctx, purpose.target, existing); ctx.back(); }
     else ctx.go(`product/${existing.id}/list`);
     return;
@@ -118,74 +117,52 @@ function itemsEditor(draft, removeLabel, emptyText) {
 }
 
 // ───────────── Dodaj posiłek ─────────────
+// Tylko produkty (dania z przepisów są tu zwykłymi produktami). Otwarte z „+” przy posiłku – dodaje do tego posiłku.
 let addQuery = '';
 let addFilter = 'recent';
 export function add(ctx, ...args) {
-  const [date = ctx.today] = skipMeal(args);
+  const {date = ctx.today, meal} = routeArgs(args);
   const {data} = ctx;
+  if (!['recent', 'favorites'].includes(addFilter)) addFilter = 'recent';
   const list = () => {
     const query = addQuery.trim();
     const products = live(data.products);
     if (query) {
       const found = products.filter(row => matches(query, row.name, row.brand)).sort((a, b) => a.name.localeCompare(b.name, 'pl'));
-      const sets = live(data.sets).filter(row => matches(query, row.name));
-      return found.map(row => itemRow(row)).join('') + sets.map(row => setRow(row, `@set:${row.id}`)).join('') || '<li class="empty">Nic nie znaleziono. Zeskanuj kod albo dodaj nowy produkt.</li>';
-    }
-    if (addFilter === 'sets') {
-      const sets = live(data.sets);
-      return sets.length ? sets.map(row => setRow(row, `@set:${row.id}`)).join('') : '<li class="empty">Brak zestawów. Zestaw to kilka produktów dodawanych razem.</li>';
+      return found.map(row => itemRow(row)).join('') || '<li class="empty">Nic nie znaleziono. Zeskanuj kod albo dodaj nowy produkt.</li>';
     }
     let rows;
-    if (addFilter === 'favorites') rows = products.filter(row => row.favorite);
-    else if (addFilter === 'dishes') rows = products.filter(row => row.source === 'dish');
+    if (addFilter === 'favorites') rows = products.filter(row => row.favorite).sort((a, b) => a.name.localeCompare(b.name, 'pl'));
     else {
       rows = recentProducts(data);
       if (!rows.length) rows = products.slice().sort((a, b) => a.name.localeCompare(b.name, 'pl'));
     }
-    const empty = {favorites:'Brak ulubionych. Zaznacz gwiazdkę w produkcie.', dishes:'Brak dań. Danie to własny przepis liczony ze składników.', recent:'Nie ma jeszcze produktów. Zeskanuj kod albo dodaj nowy.'}[addFilter];
+    const empty = {favorites:'Brak ulubionych. Zaznacz gwiazdkę w produkcie.', recent:'Nie ma jeszcze produktów. Zeskanuj kod albo dodaj nowy.'}[addFilter];
     return rows.length ? rows.map(row => itemRow(row)).join('') : `<li class="empty">${empty}</li>`;
   };
   const itemRow = product => {
     const last = lastUse(data, product.id);
     const lastText = last ? 'ostatnio ' + (last.pieces && last.portionName ? piecesText(last.pieces, last.portionName) : f.amount(last.amount, product.unit)) : '';
-    const sub = [product.brand, last ? lastText : product.portion ? `${product.portion.name} · ${f.amount(product.portion.size, product.unit)}` : product.source === 'dish' ? 'Danie' : ''].filter(Boolean).join(' · ');
-    return productRow(product, {go:`amount/${product.id}/${date}`, sub});
+    const sub = [product.brand, last ? lastText : product.portion ? `${product.portion.name} · ${f.amount(product.portion.size, product.unit)}` : ''].filter(Boolean).join(' · ');
+    return productRow(product, {go:`amount/${product.id}/${date}${mealSuffix(meal)}`, sub});
   };
+  const title = meal ? 'Dodaj ' + t.mealsTo[meal] : 'Dodaj posiłek';
   return {
-    title:'Dodaj posiłek', form:false,
-    html:`<header class="bar"><button class="ib" data-back aria-label="Zamknij">${icon('x')}</button><h1 tabindex="-1">Dodaj posiłek</h1>
+    title, form:false,
+    html:`<header class="bar"><button class="ib" data-back aria-label="Zamknij">${icon('x')}</button><h1 tabindex="-1">${html(title)}</h1>
       ${date !== ctx.today ? `<span class="s n" style="padding-right:8px">${html(f.dayMonth(date))}</span>` : ''}</header>
-    <main><label class="search">${icon('search', '', 'color:var(--muted)')}<input type="search" placeholder="Szukaj produktu lub dania" aria-label="Szukaj produktu lub dania" value="${html(addQuery)}" autocomplete="off">
+    <main><label class="search">${icon('search', '', 'color:var(--muted)')}<input type="search" placeholder="Szukaj produktu" aria-label="Szukaj produktu" value="${html(addQuery)}" autocomplete="off">
       <button class="ib scan" data-scan aria-label="Skanuj kod">${icon('scan')}</button></label>
-      ${chips('filter', [{value:'recent', label:'Ostatnie'}, {value:'favorites', label:'Ulubione'}, {value:'dishes', label:'Dania'}, {value:'sets', label:'Zestawy'}], addFilter)}
+      ${chips('filter', [{value:'recent', label:'Ostatnie'}, {value:'favorites', label:'Ulubione'}], addFilter)}
       <ul class="list" style="flex:1">${list()}</ul></main>
-    <div class="actions" style="position:sticky;bottom:0;background:var(--bg)"><button class="sec-btn" data-go="quick/${date}">${icon('plus', 'sm')}Szybki wpis</button>
-      <button class="sec-btn dark" data-new>Nowy</button></div>`,
+    <div class="actions" style="position:sticky;bottom:0;background:var(--bg)"><button class="sec-btn" data-go="quick/${date}${mealSuffix(meal)}">${icon('plus', 'sm')}Szybki wpis</button>
+      <button class="sec-btn dark" data-go="product/new/add~${date}${meal ? '~' + meal : ''}">Nowy produkt</button></div>`,
     mount(root) {
       const input = root.querySelector('input[type="search"]');
       const listEl = root.querySelector('.list');
       input.addEventListener('input', () => { addQuery = input.value; listEl.innerHTML = list(); });
       bindChips(root, 'filter', value => { addFilter = value; addQuery = ''; input.value = ''; listEl.innerHTML = list(); });
-      root.querySelector('[data-scan]').addEventListener('click', () => scanFlow(ctx, {kind:'add', date}));
-      root.querySelector('[data-new]').addEventListener('click', async () => {
-        const kind = await ctx.choose('Nowy', [{value:'product', label:'Nowy produkt'}, {value:'dish', label:'Nowe danie'}]);
-        if (kind === 'product') ctx.go(`product/new/add~${date}`);
-        if (kind === 'dish') ctx.go(`dish/new/add~${date}`);
-      });
-      // Zestaw: dodaje od razu osobne wpisy.
-      listEl.addEventListener('click', event => {
-        const button = event.target.closest('[data-go^="@set:"]');
-        if (!button) return;
-        event.stopPropagation();
-        const set = byId(data.sets, button.dataset.go.slice(5));
-        if (!set) return;
-        const time = nowTime();
-        ctx.commit(next => {
-          for (const item of set.items) next.food.push(record({date, time, productId:item.productId, name:item.name, brand:'', unit:item.unit,
-            amount:item.amount, per100:{...item.per100}, quick:false,
-            pieces:item.pieces && item.portion ? item.pieces : null, portionName:item.pieces && item.portion ? item.portion.name : null}));
-        }, {then:'back', message:'Dodano zestaw'});
-      }, true);
+      root.querySelector('[data-scan]').addEventListener('click', () => scanFlow(ctx, {kind:'add', date, meal}));
     },
   };
 }
@@ -203,7 +180,7 @@ function portionChips(portion, unit) {
   ];
 }
 
-function amountSheet(ctx, {product, entry, date}) {
+function amountSheet(ctx, {product, entry, date, meal: requestedMeal = null}) {
   const unit = product.unit;
   const per100 = entry ? entry.per100 : product.per100;
   // Porcja: przy wpisie w sztukach – z samego wpisu (waga sztuki = ilość / sztuki), żeby późniejsza zmiana dania nie zmieniała starego wpisu.
@@ -214,7 +191,7 @@ function amountSheet(ctx, {product, entry, date}) {
   if (entry) { mode = entry.pieces && portion ? 'pieces' : 'g'; start = mode === 'pieces' ? entry.pieces : entry.amount; }
   else if (portion && (last?.pieces || (!last && product.dish?.pieces))) { mode = 'pieces'; start = last?.pieces ?? 1; }
   else start = last?.amount ?? portion?.size ?? 100;
-  const time = entry ? legacyTime(entry) : nowTime();
+  const meal = entry ? mealOf(entry) : requestedMeal ?? suggestedMeal(ctx.data, date, ctx.today);
   const unitName = {g:'Gramy', ml:'Mililitry'}[unit];
   const quickChips = () => mode === 'pieces'
     ? [0.5, 1, 2, 3].map(value => ({value, label:(value === 0.5 ? '½' : value) + ' szt.'}))
@@ -234,12 +211,11 @@ function amountSheet(ctx, {product, entry, date}) {
       <div style="margin-top:${portion ? 10 : 16}px">${amountField('amount', f.editable(start), mode === 'pieces' ? 'szt.' : unit, 'Ilość')}</div>
       <div style="margin-top:10px" data-quick>${chips('portion', quickChips(), start)}</div>
       <div data-preview style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-top:20px;flex-wrap:wrap">${preview(mode === 'pieces' ? start * portion.size : start)}</div>
-      <div style="margin-top:18px">${timeField(time, !entry && date === ctx.today)}</div>
+      <div style="margin-top:18px">${mealField(meal)}</div>
       <div class="bottom" style="margin-top:18px"><button class="main-btn" data-save>${entry ? 'Zapisz' : 'Dodaj'}</button>
       ${entry ? `<button class="sec-btn danger" data-delete>${icon('trash', 'sm')}Usuń</button>` : ''}</div>`,
     mount(root) {
       const input = root.querySelector('[name="amount"]');
-      const readTime = bindTimeField(root);
       const readValue = () => { const value = Number(String(input.value).replace(',', '.').replace(/\s/g, '')); return Number.isFinite(value) ? value : NaN; };
       const grams = () => mode === 'pieces' ? readValue() * portion.size : readValue();
       const update = () => {
@@ -263,16 +239,15 @@ function amountSheet(ctx, {product, entry, date}) {
       root.querySelector('[data-save]').addEventListener('click', () => {
         const amount = grams();
         if (!(amount > 0) || amount > 100000) { input.focus(); ctx.notify('Wpisz ilość większą od 0.'); return; }
-        const chosen = readTime();
-        if (!chosen) { root.querySelector('[name="time"]').focus(); ctx.notify('Wpisz godzinę.'); return; }
+        const chosen = chipValue(root, 'meal') ?? meal;
         const pieces = mode === 'pieces' ? readValue() : null;
         if (entry) {
           ctx.commit(next => {
             const row = byId(next.food, entry.id);
-            if (row) { Object.assign(row, {amount, time:chosen, pieces, portionName:pieces ? portion.name : null}); touch(row); }
+            if (row) { Object.assign(row, {amount, meal:chosen, time:legacyTime(row), pieces, portionName:pieces ? portion.name : null}); touch(row); }
           }, {then:'back'});
         } else {
-          ctx.commit(next => { next.food.push(record(entryFromProduct({...product, portion}, amount, chosen, date, pieces))); }, {then:2, message:t.added});
+          ctx.commit(next => { next.food.push(record(entryFromProduct({...product, portion}, amount, entryTime(ctx, date, chosen), date, pieces, chosen))); }, {then:2, message:t.added});
         }
       });
       root.querySelector('[data-delete]')?.addEventListener('click', () => {
@@ -283,10 +258,10 @@ function amountSheet(ctx, {product, entry, date}) {
 }
 
 export function amount(ctx, productId, ...args) {
-  const [date = ctx.today] = skipMeal(args);
+  const {date = ctx.today, meal} = routeArgs(args);
   const product = byId(ctx.data.products, productId);
   if (!product) return missingSheet();
-  return amountSheet(ctx, {product, date});
+  return amountSheet(ctx, {product, date, meal});
 }
 
 export function entry(ctx, id) {
@@ -303,28 +278,29 @@ function missingSheet() {
 
 // ───────────── Szybki wpis (arkusz) ─────────────
 export function quick(ctx, ...args) {
-  const [date = ctx.today, id] = skipMeal(args);
-  const row = id ? byId(ctx.data.food, id) : null;
+  const {date = ctx.today, meal: requestedMeal, rest} = routeArgs(args);
+  const row = rest[0] ? byId(ctx.data.food, rest[0]) : null;
+  const meal = row ? mealOf(row) : requestedMeal ?? suggestedMeal(ctx.data, date, ctx.today);
   return {
     title:'Szybki wpis', sheet:true, form:true,
     html:`<h1 id="sheet-title" tabindex="-1">Szybki wpis</h1><p class="s">Gdy nie da się zważyć, np. w restauracji.</p>
       <div class="form" style="padding:14px 0 0">${field('name', 'Co to było', row?.name ?? '', {inputmode:'text', placeholder:'opcjonalnie'})}
       ${field('kcal', 'Kalorie (kcal)', numberValue(row?.kcal), {big:true, extra:'autofocus'})}
       <div class="grid3">${field('protein', 'Białko (g)', numberValue(row?.protein))}${field('carbs', 'Węglowodany (g)', numberValue(row?.carbs))}${field('fat', 'Tłuszcz (g)', numberValue(row?.fat))}</div>
-      ${timeField(row ? legacyTime(row) : nowTime(), !row && date === ctx.today)}
+      ${mealField(meal)}
       <div class="bottom"><button class="main-btn" data-save>${row ? 'Zapisz' : 'Dodaj'}</button>${row ? `<button class="sec-btn danger" data-delete>${icon('trash', 'sm')}Usuń</button>` : ''}</div></div>`,
     mount(root) {
-      const readTime = bindTimeField(root);
       root.addEventListener('input', () => ctx.dirty());
+      bindChips(root, 'meal', () => ctx.dirty());
       root.querySelector('[data-save]').addEventListener('click', () => {
         const kcal = readNumber(root, 'kcal', {required:true, max:20000});
         const protein = readNumber(root, 'protein', {max:2000});
         const carbs = readNumber(root, 'carbs', {max:2000});
         const fat = readNumber(root, 'fat', {max:2000});
         if ([kcal, protein, carbs, fat].includes(undefined)) return focusFirstError(root);
-        const time = readTime();
-        if (!time) { root.querySelector('[name="time"]').focus(); ctx.notify('Wpisz godzinę.'); return; }
-        const fields = {name:root.querySelector('[name="name"]').value.trim().slice(0, 80), kcal, protein, carbs, fat, time};
+        const chosen = chipValue(root, 'meal') ?? meal;
+        const fields = {name:root.querySelector('[name="name"]').value.trim().slice(0, 80), kcal, protein, carbs, fat, meal:chosen,
+          time:row ? legacyTime(row) : entryTime(ctx, date, chosen)};
         ctx.commit(next => {
           if (row) Object.assign(touch(byId(next.food, row.id)), fields);
           else next.food.push(record({date, quick:true, productId:null, unit:'g', amount:null, per100:null, brand:'', ...fields}));
@@ -338,7 +314,9 @@ export function quick(ctx, ...args) {
 }
 
 // ───────────── Produkt ─────────────
-// next: 'list' | 'add~date' | 'pick~dish|set'
+// next: 'list' | 'add~data[~posiłek]' | 'pick~dish|set'
+// Formularz od góry: nazwa → „Wartości na [100] g” (dowolna ilość, np. 72 g naleśnika) → kalorie i makro → porcja (opcjonalnie)
+// → marka i kod kreskowy schowane, bo przy własnych produktach zwykle niepotrzebne.
 export function product(ctx, id = 'new', next = 'list') {
   const existing = id === 'new' ? null : byId(ctx.data.products, id);
   const prefill = id === 'new' ? ctx.drafts.prefill ?? null : null;
@@ -346,47 +324,42 @@ export function product(ctx, id = 'new', next = 'list') {
   let favorite = Boolean(base.favorite);
   const [mode, ...rest] = next.split('~');
   const target = rest[0];
-  const nextDate = rest[rest.length - 1];
+  const nextDate = rest.find(validDate);
+  const nextMeal = rest.find(arg => MEALS.includes(arg));
   const andAdd = mode === 'add' || mode === 'pick';
   const banner = prefill?.source === 'off' ? `<div class="banner">${icon('scan', 'sm')}<span>Dane z Open Food Facts. Sprawdź je z etykietą.</span></div>`
     : prefill?.notFound ? `<div class="banner">${icon('scan', 'sm')}<span>Tego kodu nie ma w Open Food Facts. Wpisz wartości z etykiety.</span></div>`
     : prefill?.offline ? `<div class="banner">${icon('alert', 'sm')}<span>Brak internetu – wpisz wartości z etykiety.</span></div>` : '';
+  const moreOpen = Boolean(base.brand || base.barcode);
   return {
     title:existing ? 'Edytuj produkt' : 'Nowy produkt', form:true,
     html:`${bar(existing ? 'Edytuj produkt' : 'Nowy produkt', {right:`<button class="ib" data-fav aria-label="Ulubiony" aria-pressed="${favorite}">${icon('star', '', favorite ? 'fill:currentColor' : '')}</button>`})}
     <form class="form" novalidate>${banner}
-      ${field('name', 'Nazwa', base.name, {inputmode:'text'})}${field('brand', 'Marka', base.brand ?? '', {inputmode:'text', maxlength:60})}
-      <div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><span class="subhead" style="margin:0">Wartości podane na</span>${chips('unit', [{value:'g', label:'g'}, {value:'ml', label:'ml'}], base.unit, {seg:true})}</div>
-      ${chips('basis', [{value:'100', label:'100 g'}, {value:'portion', label:'porcję'}, {value:'other', label:'inną ilość'}], '100')}
-      <div data-basis-amount hidden>${field('basisAmount', 'Na ile gramów są te wartości', '', {placeholder:'np. 72'})}</div>
-      <p class="s" data-basis-label>W 100 g</p>
+      ${field('name', 'Nazwa', base.name, {inputmode:'text', placeholder:'np. Naleśnik z serem', extra:existing || prefill ? '' : 'autofocus'})}
+      <div class="basis" data-field="basisAmount"><span class="grow">Wartości na</span>
+        <input name="basisAmount" value="100" inputmode="decimal" aria-label="Ilość, na którą są podane wartości" autocomplete="off" maxlength="8" class="n">
+        ${chips('unit', [{value:'g', label:'g'}, {value:'ml', label:'ml'}], base.unit, {seg:true})}<span class="err" hidden></span></div>
+      <p class="s basis-hint">Na etykiecie zwykle 100 g. Możesz wpisać inną ilość, np. 72 g naleśnika.</p>
       ${field('kcal', 'Kalorie (kcal)', numberValue(base.per100.kcal), {big:true})}
-      <div class="grid3">${field('protein', 'Białko (g)', numberValue(base.per100.protein))}${field('carbs', 'Węglowodany (g)', numberValue(base.per100.carbs))}${field('fat', 'Tłuszcz (g)', numberValue(base.per100.fat))}</div>
-      <div data-converted class="s n"></div>
+      <div class="grid3">${field('protein', 'Białko (g)', numberValue(base.per100.protein), {placeholder:'opcj.'})}${field('carbs', 'Węglowodany (g)', numberValue(base.per100.carbs), {placeholder:'opcj.'})}${field('fat', 'Tłuszcz (g)', numberValue(base.per100.fat), {placeholder:'opcj.'})}</div>
+      <div data-converted class="s n" hidden></div>
       <div data-warning class="hint warn" hidden>${icon('alert', 'sm')}<span></span></div>
-      <span class="subhead">Porcja</span>
-      <div class="grid2">${field('portionName', 'Nazwa porcji', base.portion?.name ?? '', {inputmode:'text', placeholder:'np. kubek', maxlength:30})}${field('portionSize', 'Waga porcji (g)', numberValue(base.portion?.size), {placeholder:'opcjonalnie'})}</div>
-      ${field('barcode', 'Kod kreskowy', base.barcode ?? '', {inputmode:'numeric', maxlength:20})}
+      <div class="subhead-row"><span class="subhead">Porcja</span><span class="s">opcjonalnie</span></div>
+      <p class="s" style="margin-top:-6px">Np. kromka 35 g – wtedy dodasz produkt w sztukach.</p>
+      <div class="grid2">${field('portionName', 'Nazwa', base.portion?.name ?? '', {inputmode:'text', placeholder:'np. kromka', maxlength:30})}${field('portionSize', 'Waga (g)', numberValue(base.portion?.size), {placeholder:'np. 35'})}</div>
+      <details class="more"${moreOpen ? ' open' : ''}><summary>${icon('down', 'sm')}Marka i kod kreskowy</summary>
+        <div class="more-body">${field('brand', 'Marka', base.brand ?? '', {inputmode:'text', maxlength:60, placeholder:'opcjonalnie'})}${field('barcode', 'Kod kreskowy', base.barcode ?? '', {inputmode:'numeric', maxlength:20, placeholder:'opcjonalnie'})}</div></details>
       <div class="bottom"><button class="main-btn" type="submit">${andAdd ? 'Zapisz i dodaj' : 'Zapisz'}</button>
       ${existing ? `<button type="button" class="sec-btn danger" data-delete>${icon('trash', 'sm')}Usuń produkt</button>` : ''}</div></form>`,
     mount(root) {
       const form = root.querySelector('form');
       const unit = () => chipValue(root, 'unit') ?? 'g';
-      const basisAmount = () => {
-        const basis = chipValue(root, 'basis');
-        if (basis === '100') return 100;
-        if (basis === 'portion') return readNumber(root, 'portionSize', {positive:true});
-        return readNumber(root, 'basisAmount', {positive:true});
-      };
+      const basisInput = root.querySelector('[name="basisAmount"]');
+      const basisValue = () => Number(String(basisInput.value).replace(',', '.').replace(/\s/g, ''));
       const values = () => ({kcal:readNumber(root, 'kcal', {max:10000}), protein:readNumber(root, 'protein', {max:1000}), carbs:readNumber(root, 'carbs', {max:1000}), fat:readNumber(root, 'fat', {max:1000})});
       const refresh = () => {
-        const basis = chipValue(root, 'basis');
-        root.querySelector('[data-basis-amount]').hidden = basis !== 'other';
-        const q = basis === 'other' ? Number(String(root.querySelector('[name="basisAmount"]').value).replace(',', '.')) : basis === 'portion' ? Number(String(root.querySelector('[name="portionSize"]').value).replace(',', '.')) : 100;
-        root.querySelector('[data-basis-label]').textContent = basis === '100' ? `W 100 ${unit()}` : q > 0 ? `W ${f.amount(q, unit())}` : basis === 'portion' ? 'W porcji – wpisz niżej, ile waży porcja' : 'Najpierw wpisz ilość';
-        root.querySelector('.chip[data-value="100"]').textContent = '100 ' + unit();
-        root.querySelector('[data-field="portionSize"] > span').textContent = `Waga porcji (${unit()})`;
-        root.querySelector('[data-field="basisAmount"] > span').textContent = `Na ile ${unit() === 'ml' ? 'mililitrów' : 'gramów'} są te wartości`;
+        const q = basisValue();
+        root.querySelector('[data-field="portionSize"] > span').textContent = `Waga (${unit()})`;
         const raw = {};
         for (const key of ['kcal', 'protein', 'carbs', 'fat']) {
           const text = root.querySelector(`[name="${key}"]`).value;
@@ -395,23 +368,29 @@ export function product(ctx, id = 'new', next = 'list') {
         }
         let per100 = raw;
         const converted = root.querySelector('[data-converted]');
-        if (basis !== '100' && q > 0 && raw.kcal != null) {
+        const other = q > 0 && q !== 100;
+        if (other && raw.kcal != null) {
           per100 = per100FromAmount(raw, q);
           converted.textContent = `W 100 ${unit()}: ${f.kcal(per100.kcal)}` + (per100.protein != null ? ` · B ${f.number(per100.protein, 1)} g · W ${f.number(per100.carbs ?? 0, 1)} g · T ${f.number(per100.fat ?? 0, 1)} g` : '');
-        } else converted.textContent = '';
+        }
+        converted.hidden = !(other && raw.kcal != null);
         const warning = root.querySelector('[data-warning]');
         const suspicious = suspiciousValues(per100);
         warning.hidden = !suspicious;
-        if (suspicious) warning.querySelector('span').textContent = `Wartości się nie zgadzają: z makroskładników wychodzi ${f.kcal(4 * per100.protein + 4 * per100.carbs + 9 * per100.fat)}${basis === '100' ? '' : ' w 100 ' + unit()}.`;
+        if (suspicious) warning.querySelector('span').textContent = `Wartości się nie zgadzają: z makroskładników wychodzi ${f.kcal(4 * per100.protein + 4 * per100.carbs + 9 * per100.fat)}${other ? ' w 100 ' + unit() : ''}.`;
       };
-      bindChips(root, 'unit', refresh);
-      bindChips(root, 'basis', () => { refresh(); ctx.dirty(); });
+      bindChips(root, 'unit', () => { refresh(); ctx.dirty(); });
+      basisInput.addEventListener('focus', () => basisInput.select());
       form.addEventListener('input', event => {
         ctx.dirty();
-        // Wpisana ilość „Inna” staje się porcją, jeśli porcja jest pusta.
+        // Inna ilość niż 100 (np. 72 g naleśnika) staje się porcją, jeśli porcja jest pusta.
         if (event.target.name === 'basisAmount') {
           const size = root.querySelector('[name="portionSize"]');
-          if (!size.value || size.dataset.auto) { size.value = event.target.value; size.dataset.auto = '1'; }
+          const q = basisValue();
+          if (!size.value || size.dataset.auto) {
+            if (q > 0 && q !== 100) { size.value = basisInput.value.trim(); size.dataset.auto = '1'; }
+            else if (size.dataset.auto) { size.value = ''; delete size.dataset.auto; }
+          }
         }
         if (event.target.name === 'portionSize') delete event.target.dataset.auto;
         refresh();
@@ -433,12 +412,9 @@ export function product(ctx, id = 'new', next = 'list') {
         showError(root, 'name', name ? '' : 'Wpisz nazwę');
         const raw = values();
         if (raw.kcal === null) showError(root, 'kcal', 'Wpisz kalorie');
-        const q = basisAmount();
+        const q = readNumber(root, 'basisAmount', {required:true, positive:true, max:100000});
         const portionSize = readNumber(root, 'portionSize', {positive:true, max:100000});
-        if (!name || raw.kcal == null || Object.values(raw).includes(undefined) || q === undefined || q == null || portionSize === undefined) {
-          if (q == null && chipValue(root, 'basis') !== '100') showError(root, chipValue(root, 'basis') === 'portion' ? 'portionSize' : 'basisAmount', 'Wpisz ilość');
-          return focusFirstError(root);
-        }
+        if (!name || raw.kcal == null || Object.values(raw).includes(undefined) || q === undefined || portionSize === undefined) return focusFirstError(root);
         const per100 = q === 100 ? raw : per100FromAmount(raw, q);
         const portionName = root.querySelector('[name="portionName"]').value.trim() || 'porcja';
         const fields = {
@@ -454,8 +430,10 @@ export function product(ctx, id = 'new', next = 'list') {
           data.products.push(row);
           return row;
         }, {
+          // Przy „Zapisz i dodaj” bez powiadomienia – od razu otwiera się ilość, a „Cofnij” nad nią tylko by przeszkadzało.
+          message:andAdd ? '' : t.saved, undo:!andAdd,
           then: saved => {
-            if (mode === 'add') ctx.replace(`amount/${saved.id}/${nextDate}`);
+            if (mode === 'add') ctx.replace(`amount/${saved.id}/${nextDate ?? ctx.today}${mealSuffix(nextMeal)}`);
             else if (mode === 'pick') { addToDraft(ctx, target, saved); ctx.back(2); }
             else ctx.back();
           },
@@ -482,7 +460,7 @@ export function dish(ctx, id = 'new', next = 'list') {
   const draft = dishDraft(ctx, id);
   const existing = draft.id ? byId(ctx.data.products, draft.id) : null;
   const [mode, ...rest] = next.split('~');
-  const nextDate = rest[rest.length - 1];
+  const nextDate = rest.find(validDate) ?? ctx.today;
   const result = () => dishPer100(draft.items, draft.cooked);
   const editor = itemsEditor(draft, 'Usuń składnik', 'Dodaj składniki, aby policzyć danie.');
   // Porcja z liczby sztuk (np. 4 kanapki) albo z wpisanej wagi porcji.

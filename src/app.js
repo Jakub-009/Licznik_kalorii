@@ -9,7 +9,7 @@ import * as forms from './forms.js';
 import {html} from '../ui/components.js';
 import {t} from '../ui/texts.js';
 
-const version = '1.1.2';
+const version = '1.2.0';
 
 const app = document.getElementById('app');
 const snackbar = document.getElementById('snackbar');
@@ -186,6 +186,9 @@ async function leave() {
 async function go(target) {
   if (!await leave()) return;
   if (TABS.includes(target)) return tab(target, {reset:true});
+  // Powiadomienie z poprzedniego ekranu („Dodano · Cofnij”) znika przy otwarciu następnego – inaczej przeskakuje na górę
+  // i zasłania wyszukiwarkę (np. gdy zaraz po dodaniu produktu dodajesz kolejny).
+  notify('');
   stack.push(target);
   render();
 }

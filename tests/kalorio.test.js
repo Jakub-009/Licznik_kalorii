@@ -307,3 +307,40 @@ test('formaty', () => {
   assert.equal(f.weekRange('2026-11-30', '2026-12-06'), '30 listopada – 6 grudnia');
   assert.equal(c.weekStart('2026-12-08'), '2026-12-07');
 });
+
+test('1.2: posiłek z godziny i stare wpisy', () => {
+  assert.deepEqual(['07:30', '10:15', '13:00', '16:45', '19:00', '22:30', '02:00'].map(c.mealForTime),
+    ['breakfast', 'brunch', 'lunch', 'tea', 'dinner', 'snacks', 'snacks']);
+  // Wpis z 1.0 ma posiłek (lunch = obiad), wpis z 1.1 tylko godzinę.
+  assert.equal(c.mealOf({date:'2026-12-07', meal:'lunch', time:'19:00'}), 'lunch');
+  assert.equal(c.mealOf({date:'2026-12-07', time:'08:10'}), 'breakfast');
+  assert.equal(c.mealOf({date:'2026-12-07', time:'08:10', meal:'tea'}), 'tea');
+});
+
+test('1.2: posiłki dnia – tylko te z wpisami, w kolejności dnia', () => {
+  const data = {food:[
+    row({date:'2026-12-08', time:'19:00', amount:100, per100:{kcal:200}}),
+    row({date:'2026-12-08', time:'07:30', amount:50, per100:{kcal:100}}),
+    row({date:'2026-12-08', time:'07:31', meal:'brunch', amount:100, per100:{kcal:100}}),
+  ]};
+  const groups = m.mealsOn(m.foodOn(data, '2026-12-08'));
+  assert.deepEqual(groups.map(group => [group.meal, group.rows.length, group.kcal]), [['breakfast', 1, 50], ['brunch', 1, 100], ['dinner', 1, 200]]);
+});
+
+test('1.2: proponowany posiłek', () => {
+  const now = new Date(2026, 11, 8, 13, 0);
+  const recent = new Date(2026, 11, 8, 12, 40).toISOString();
+  const old = new Date(2026, 11, 8, 9, 0).toISOString();
+  // Kolejny produkt w ciągu 45 minut idzie do tego samego posiłku.
+  assert.equal(m.suggestedMeal({food:[row({date:'2026-12-08', meal:'breakfast', createdAt:recent})]}, '2026-12-08', '2026-12-08', now), 'breakfast');
+  assert.equal(m.suggestedMeal({food:[row({date:'2026-12-08', meal:'breakfast', createdAt:old})]}, '2026-12-08', '2026-12-08', now), 'lunch');
+  assert.equal(m.suggestedMeal({food:[row({date:'2026-12-05', meal:'dinner', createdAt:old})]}, '2026-12-05', '2026-12-08', now), 'dinner');
+  assert.equal(m.suggestedMeal({food:[]}, '2026-12-05', '2026-12-08', now), 'breakfast');
+  assert.equal(m.entryFromProduct({id:'p', name:'Chleb', unit:'g', per100:{kcal:250}}, 50, '07:10', '2026-12-08', null, 'brunch').meal, 'brunch');
+});
+
+test('1.2: kopia danych zachowuje posiłek', () => {
+  const data = emptyData();
+  data.food.push(row({date:'2026-12-08', time:'08:10', meal:'tea', quick:true, kcal:300}));
+  assert.equal(decodeBackup(encodeBackup(data, '2026-12-09')).food[0].meal, 'tea');
+});
