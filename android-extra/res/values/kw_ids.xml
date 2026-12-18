@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Tekst widżetu: kw_text_day w układzie jasnym, kw_text_night w ciemnym (layout-night tworzy patch-android.mjs). -->
+<resources>
+    <item name="kw_text_day" type="id" />
+    <item name="kw_text_night" type="id" />
+</resources>

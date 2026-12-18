@@ -11,7 +11,7 @@ import {html} from '../ui/components.js';
 import {t} from '../ui/texts.js';
 import * as f from '../ui/format.js';
 
-const version = '1.4.0';
+const version = '1.5.0';
 
 const app = document.getElementById('app');
 const snackbar = document.getElementById('snackbar');

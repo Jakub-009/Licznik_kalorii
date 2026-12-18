@@ -63,12 +63,15 @@ W przeglądarce (bez aparatu) zamiast skanera pojawia się pole do wpisania kodu
 
 Przytrzymaj puste miejsce na ekranie głównym → **Widżety → Kalorio**:
 
-- **Kalorie i woda** (4×2): ile kcal zostało, cel, woda; przyciski **Posiłek** i **Woda** otwierają formularz na dziś.
-- **Kalorie** (2×2): pierścień z liczbą kcal; dotknięcie otwiera ekran Dziś.
+- **Kalorie i woda** (4×2): podwójny pierścień (zewnętrzny – kalorie, wewnętrzny niebieski – woda), ile kcal zostało, woda;
+  przyciski **+** i **kropla** otwierają formularz posiłku i wody na dziś.
+- **Kalorie** (2×2): ten sam pierścień z liczbą kcal w środku; dotknięcie otwiera ekran Dziś.
 
 Widżet pokazuje dane z ostatniego zapisu w aplikacji, a po północy sam przechodzi na nowy dzień.
 Po zainstalowaniu nowej wersji otwórz raz aplikację – do tego czasu widżet pokazuje „Otwórz Kalorio”.
 Kolory zmieniają się razem z trybem ciemnym telefonu (nie z ustawieniem motywu w aplikacji).
+Pierścień i teksty są rysowane jako obrazy z czcionką Google Sans (`android-extra/res/font`, podzbiór znaków z `fonts/`).
+Woda w widżecie jest niebieska, w aplikacji zostaje limonkowa.
 
 Kod: `src/widget.js` (teksty dla widżetu), `android-extra/` (część Androida, kopiowana przy budowaniu przez `scripts/patch-android.mjs`).
 

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Widżet 2×2: pierścień, w środku ile kcal zostało. Dotknięcie otwiera ekran Dziś. -->
+<!-- Widżet 2×2 (wariant A3): podwójny pierścień, w środku liczba kcal. Dotknięcie otwiera ekran Dziś.
+     Wersja ciemna (layout-night) powstaje przy budowaniu: kw_text_day → kw_text_night. -->
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
     android:layout_width="match_parent"
@@ -12,35 +13,12 @@
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:importantForAccessibility="no"
-        android:scaleType="fitCenter"
-        android:src="@drawable/kw_ring_preview" />
+        android:scaleType="fitCenter" />
 
-    <LinearLayout
+    <ImageView
+        android:id="@+id/kw_text_day"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:layout_gravity="center"
-        android:gravity="center_horizontal"
-        android:orientation="vertical">
-
-        <TextView
-            android:id="@+id/kw_big"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:fontFamily="sans-serif-medium"
-            android:includeFontPadding="false"
-            android:maxLines="1"
-            android:text="840"
-            android:textColor="@color/kw_ink"
-            android:textSize="28sp" />
-
-        <TextView
-            android:id="@+id/kw_unit"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:maxLines="1"
-            android:text="kcal zostało"
-            android:textColor="@color/kw_muted"
-            android:textSize="12sp" />
-    </LinearLayout>
+        android:importantForAccessibility="no" />
 </FrameLayout>

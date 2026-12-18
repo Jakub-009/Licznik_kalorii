@@ -5,7 +5,7 @@
 //  - uprawnienia: aparat (skaner kodów) i zapis kopii w Dokumentach (Android 10 i starsze),
 //  - widżety na ekranie głównym (pliki z android-extra/, wpisy w manifeście, most w MainActivity).
 // Można uruchamiać wiele razy – zmiany nie dublują się.
-import {cpSync, existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 
 const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
 const versionName = pkg.version;
@@ -96,6 +96,17 @@ if (!m.includes('android.permission.CAMERA') || !m.includes('requestLegacyExtern
 if (!existsSync('android-extra')) throw new Error('Brak folderu android-extra/ (widżety).');
 cpSync('android-extra/java', 'android/app/src/main/java', {recursive:true});
 cpSync('android-extra/res', 'android/app/src/main/res', {recursive:true});
+// Pliki z wersji 1.4.0, których już nie ma (odwołują się do usuniętych kolorów) – pomijane, nawet jeśli zostały w repozytorium.
+for (const old of ['kw_pill_dark', 'kw_pill_lime', 'kw_water_progress', 'kw_ring_preview']) {
+  rmSync(`android/app/src/main/res/drawable/${old}.xml`, {force:true});
+}
+// Układy dla trybu ciemnego: te same, tylko obraz tekstu trafia do kw_text_night (KalorioWidgets.java rysuje oba).
+mkdirSync('android/app/src/main/res/layout-night', {recursive:true});
+for (const name of ['kalorio_widget_large', 'kalorio_widget_small']) {
+  const day = readFileSync(`android-extra/res/layout/${name}.xml`, 'utf8');
+  if (!day.includes('@+id/kw_text_day')) throw new Error(`Brak kw_text_day w ${name}.xml.`);
+  writeFileSync(`android/app/src/main/res/layout-night/${name}.xml`, day.replaceAll('@+id/kw_text_day', '@+id/kw_text_night'));
+}
 const receivers = `
         <receiver android:name=".KalorioWidgetLarge" android:exported="true" android:label="@string/kw_large_label">
             <intent-filter>
