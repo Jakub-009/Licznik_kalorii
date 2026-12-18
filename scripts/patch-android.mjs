@@ -2,9 +2,10 @@
 //  - numer i nazwa wersji (z package.json i numeru budowania),
 //  - podpis wydania kluczem z sekretów GitHuba,
 //  - ikona aplikacji (wektor) i ikonka powiadomień,
-//  - uprawnienia: aparat (skaner kodów) i zapis kopii w Dokumentach (Android 10 i starsze).
+//  - uprawnienia: aparat (skaner kodów) i zapis kopii w Dokumentach (Android 10 i starsze),
+//  - widżety na ekranie głównym (pliki z android-extra/, wpisy w manifeście, most w MainActivity).
 // Można uruchamiać wiele razy – zmiany nie dublują się.
-import {existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
+import {cpSync, existsSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
 
 const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
 const versionName = pkg.version;
@@ -91,6 +92,48 @@ if (!m.includes('android.hardware.camera')) {
 }
 if (!m.includes('requestLegacyExternalStorage')) m = m.replace('<application', '<application\n        android:requestLegacyExternalStorage="true"');
 if (!m.includes('android.permission.CAMERA') || !m.includes('requestLegacyExternalStorage')) throw new Error('Nie udało się dopisać uprawnień do AndroidManifest.xml.');
+// Widżety: klasy Javy i zasoby z android-extra/ (nazwy kw_*, Kalorio*Widget* – nie nadpisują plików Capacitora).
+if (!existsSync('android-extra')) throw new Error('Brak folderu android-extra/ (widżety).');
+cpSync('android-extra/java', 'android/app/src/main/java', {recursive:true});
+cpSync('android-extra/res', 'android/app/src/main/res', {recursive:true});
+const receivers = `
+        <receiver android:name=".KalorioWidgetLarge" android:exported="true" android:label="@string/kw_large_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="android.intent.action.TIME_SET" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/kw_widget_large" />
+        </receiver>
+        <receiver android:name=".KalorioWidgetSmall" android:exported="true" android:label="@string/kw_small_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/kw_widget_small" />
+        </receiver>
+`;
+if (!m.includes('KalorioWidgetLarge')) m = m.replace(/(\n\s*<\/application>)/, receivers.trimEnd() + '$1');
+if (!m.includes('KalorioWidgetSmall')) throw new Error('Nie udało się dopisać widżetów do AndroidManifest.xml.');
 writeFileSync(manifestPath, m);
 
-console.log(`Android: wersja ${versionName} (${versionCode}), podpis, ikony i uprawnienia gotowe.`);
+// Most aplikacja → widżet: wtyczka KalorioWidget musi być zarejestrowana przed super.onCreate.
+const activityPath = 'android/app/src/main/java/pl/jakub009/kalorio/MainActivity.java';
+if (!existsSync(activityPath)) throw new Error('Brak MainActivity.java – sprawdź appId w capacitor.config.json.');
+let activity = readFileSync(activityPath, 'utf8');
+if (!activity.includes('registerPlugin(KalorioWidgetPlugin.class)')) {
+  if (/super\.onCreate\(savedInstanceState\);/.test(activity)) {
+    activity = activity.replace(/(\n(\s*)super\.onCreate\(savedInstanceState\);)/, '\n$2registerPlugin(KalorioWidgetPlugin.class);$1');
+  } else {
+    activity = activity.replace(/public class MainActivity extends BridgeActivity \{\s*\}/, `public class MainActivity extends BridgeActivity {
+    @Override
+    protected void onCreate(android.os.Bundle savedInstanceState) {
+        registerPlugin(KalorioWidgetPlugin.class);
+        super.onCreate(savedInstanceState);
+    }
+}`);
+  }
+}
+if (!activity.includes('registerPlugin(KalorioWidgetPlugin.class)')) throw new Error('Nie udało się dopisać widżetu do MainActivity.java.');
+writeFileSync(activityPath, activity);
+
+console.log(`Android: wersja ${versionName} (${versionCode}), podpis, ikony, uprawnienia i widżety gotowe.`);

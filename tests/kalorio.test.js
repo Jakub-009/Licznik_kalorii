@@ -7,6 +7,7 @@ import * as f from '../ui/format.js';
 import * as r from '../src/reminders.js';
 import {emptyData, normalizeData} from '../src/db.js';
 import {decodeBackup, encodeBackup} from '../src/backup.js';
+import {widgetSnapshot} from '../src/widget.js';
 
 const near = (actual, expected, digits = 6) => assert.ok(Math.abs(actual - expected) < 10 ** -digits, `${actual} ≠ ${expected}`);
 const profile = {sex:'male', birth:'1991-06-01', height:196};
@@ -377,4 +378,30 @@ test('1.2: kopia danych zachowuje posiłek', () => {
   const data = emptyData();
   data.food.push(row({date:'2026-12-08', time:'08:10', meal:'tea', quick:true, kcal:300}));
   assert.equal(decodeBackup(encodeBackup(data, '2026-12-09')).food[0].meal, 'tea');
+});
+
+test('1.4: widżet – teksty na dziś i kolejne dni', () => {
+  const data = emptyData();
+  assert.equal(widgetSnapshot(data, '2026-12-18').days[0].big, '–');
+  data.settings[0].history = [config];
+  data.weights.push(row({date:'2026-12-07', kg:95}));
+  data.food.push(row({date:'2026-12-18', time:'08:00', quick:true, kcal:1400.5}));
+  data.water.push(row({date:'2026-12-18', ml:1200, time:'09:00'}));
+  const snapshot = widgetSnapshot(data, '2026-12-18');
+  assert.equal(snapshot.days.length, 14);
+  const [today, tomorrow] = snapshot.days;
+  const goal = m.goalAt(data, '2026-12-18').goal;
+  assert.equal(today.date, '2026-12-18');
+  assert.equal(today.big, f.kcalNumber(goal - 1400.5));
+  assert.equal(today.unit, 'kcal zostało');
+  assert.equal(today.water, '1,2 l z 3,25 l');
+  near(today.fraction, 1400.5 / goal);
+  assert.equal(tomorrow.date, '2026-12-19');
+  assert.equal(tomorrow.fraction, 0);
+  assert.equal(tomorrow.water.startsWith('0 ml'), true);
+  data.food.push(row({date:'2026-12-18', time:'18:00', quick:true, kcal:3000}));
+  const over = widgetSnapshot(data, '2026-12-18').days[0];
+  assert.equal(over.over, true);
+  assert.equal(over.unit, 'kcal ponad cel');
+  assert.equal(over.fraction, 1);
 });

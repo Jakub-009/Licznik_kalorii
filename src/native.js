@@ -187,6 +187,37 @@ export async function scanCode() {
   }
 }
 
+// ───────────── widżety na ekranie głównym ─────────────
+// Natywna część: android-extra/ (kopiowana do projektu Androida przy budowaniu).
+let widgetPlugin;
+let lastWidget = '';
+export async function updateWidget(snapshot) {
+  if (!isNative()) return;
+  widgetPlugin ??= plugin('KalorioWidget') ?? capacitor()?.registerPlugin?.('KalorioWidget') ?? null;
+  const json = JSON.stringify(snapshot);
+  if (!widgetPlugin || json === lastWidget) return;
+  try {
+    await widgetPlugin.update({snapshot:json});
+    lastWidget = json;
+  } catch { /* widżet zostaje z poprzednimi danymi */ }
+}
+
+// Dotknięcie widżetu otwiera aplikację adresem kalorio://today, kalorio://add albo kalorio://water.
+// Zimny start: adres z getLaunchUrl. Aplikacja w tle: zdarzenie appUrlOpen.
+const widgetRoute = url => {
+  const match = /^kalorio:\/\/([a-z]+)/.exec(String(url ?? ''));
+  return match && ['today', 'add', 'water'].includes(match[1]) ? match[1] : null;
+};
+export async function onWidgetTap(callback) {
+  const app = plugin('App');
+  if (!app) return;
+  try {
+    app.addListener('appUrlOpen', event => { const target = widgetRoute(event?.url); if (target) callback(target); });
+    const target = widgetRoute((await app.getLaunchUrl())?.url);
+    if (target && target !== 'today') callback(target);
+  } catch { /* bez widżetu */ }
+}
+
 // ───────────── powiadomienia ─────────────
 const CHANNEL = 'przypomnienia';
 const ICON = {smallIcon:'ic_stat_kalorio', iconColor:'#141414'};

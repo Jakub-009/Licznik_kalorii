@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="kw_large_label">Kalorie i woda</string>
+    <string name="kw_large_desc">Ile kcal zostało na dziś, woda, dodawanie posiłku i wody</string>
+    <string name="kw_small_label">Kalorie</string>
+    <string name="kw_small_desc">Ile kcal zostało na dziś</string>
+    <string name="kw_meal">Posiłek</string>
+    <string name="kw_water">Woda</string>
+</resources>

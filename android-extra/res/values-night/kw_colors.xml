@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Kolory widżetów w trybie ciemnym telefonu. -->
+<resources>
+    <color name="kw_bg">#1E1E1C</color>
+    <color name="kw_ink">#F2F2EC</color>
+    <color name="kw_muted">#A3A39A</color>
+    <color name="kw_track">#34342F</color>
+    <color name="kw_lime">#C6EA4F</color>
+    <color name="kw_on_lime">#141414</color>
+    <color name="kw_btn">#F2F2EC</color>
+    <color name="kw_on_btn">#121212</color>
+    <color name="kw_warn">#F2994A</color>
+</resources>

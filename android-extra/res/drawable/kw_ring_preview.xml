@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Pierścień na podglądzie w wyborze widżetów (prawdziwy rysuje KalorioWidgets.ring). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="64dp" android:height="64dp" android:viewportWidth="64" android:viewportHeight="64">
+    <path android:fillColor="#00000000" android:strokeColor="#47807F78" android:strokeWidth="7"
+        android:pathData="M32,4.5a27.5,27.5 0,1 1,0 55a27.5,27.5 0,1 1,0 -55" />
+    <path android:fillColor="#00000000" android:strokeColor="@color/kw_lime" android:strokeWidth="7" android:strokeLineCap="round"
+        android:pathData="M32,4.5a27.5,27.5 0,1 1,-27.5 27.5" />
+</vector>

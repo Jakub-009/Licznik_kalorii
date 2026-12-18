@@ -4,13 +4,14 @@ import {loadData, openDatabase, saveData, stores} from './db.js';
 import {encodeBackup} from './backup.js';
 import * as native from './native.js';
 import {reminderPlan} from './reminders.js';
+import {widgetSnapshot} from './widget.js';
 import * as views from './views.js';
 import * as forms from './forms.js';
 import {html} from '../ui/components.js';
 import {t} from '../ui/texts.js';
 import * as f from '../ui/format.js';
 
-const version = '1.3.1';
+const version = '1.4.0';
 
 const app = document.getElementById('app');
 const snackbar = document.getElementById('snackbar');
@@ -448,6 +449,7 @@ function rescheduleSoon() {
   scheduleTimer = setTimeout(reschedule, 800);
 }
 async function reschedule() {
+  native.updateWidget(widgetSnapshot(data, isoDate()));
   try { await native.schedule(reminderPlan(data, isoDate())); } catch { /* bez powiadomień */ }
 }
 
@@ -493,6 +495,16 @@ async function start() {
     stack = ['today'];
     if (target !== 'today') stack.push(target);
     dirty = false;
+    render();
+  });
+  // Widżet: „Posiłek” i „Woda” otwierają formularz na dziś, reszta widżetu – ekran Dziś.
+  // Niezapisany formularz – najpierw pytanie, jak przy zwykłym przejściu.
+  native.onWidgetTap(async target => {
+    if (!data.settings[0].history.length) return;
+    if (dialog.open) dialog.close('');
+    if (!await leave()) return;
+    lastTab.today = 'today';
+    stack = target === 'today' ? ['today'] : ['today', target];
     render();
   });
   reschedule();

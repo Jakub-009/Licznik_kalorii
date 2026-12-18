@@ -59,6 +59,19 @@ Skaner to oficjalny plugin `@capacitor/barcode-scanner` (ML Kit). Kod jest najpi
 potem w Open Food Facts (wymaga internetu). Wartości z Open Food Facts wpisują ludzie – zawsze sprawdź je przed zapisem.
 W przeglądarce (bez aparatu) zamiast skanera pojawia się pole do wpisania kodu.
 
+## Widżety (od wersji 1.4.0)
+
+Przytrzymaj puste miejsce na ekranie głównym → **Widżety → Kalorio**:
+
+- **Kalorie i woda** (4×2): ile kcal zostało, cel, woda; przyciski **Posiłek** i **Woda** otwierają formularz na dziś.
+- **Kalorie** (2×2): pierścień z liczbą kcal; dotknięcie otwiera ekran Dziś.
+
+Widżet pokazuje dane z ostatniego zapisu w aplikacji, a po północy sam przechodzi na nowy dzień.
+Po zainstalowaniu nowej wersji otwórz raz aplikację – do tego czasu widżet pokazuje „Otwórz Kalorio”.
+Kolory zmieniają się razem z trybem ciemnym telefonu (nie z ustawieniem motywu w aplikacji).
+
+Kod: `src/widget.js` (teksty dla widżetu), `android-extra/` (część Androida, kopiowana przy budowaniu przez `scripts/patch-android.mjs`).
+
 ## Sprawdzenie w przeglądarce (opcjonalnie)
 
 `npx serve .` albo `python3 -m http.server` w folderze repozytorium i otwórz `index.html`.
