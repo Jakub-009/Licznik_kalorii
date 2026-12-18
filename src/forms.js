@@ -671,7 +671,7 @@ export function water(ctx, date = ctx.today) {
     html:`<div class="sheet-head"><h1 id="sheet-title" tabindex="-1">Woda</h1><span class="s n">${date === ctx.today ? 'Dziś' : html(f.dayMonth(date))} ${f.water(day.water)} z ${f.water(day.waterGoal)}</span></div>
       <div style="margin-top:16px">${chips('ml', amounts.map(ml => ({value:ml, label:f.water(ml)})), amounts.includes(last) ? last : null)}</div>
       <div style="margin-top:12px">${amountField('ml', String(last), 'ml', 'Ilość w mililitrach')}</div>
-      <button class="main-btn" data-save style="margin-top:16px">Dodaj</button>
+      <button class="main-btn water-accent" data-save style="margin-top:16px">Dodaj</button>
       ${rows.length ? `<div style="margin-top:14px"></div>${rows.map(row => `<div style="display:flex;align-items:center;gap:12px;min-height:48px">
         <span class="s n" style="width:48px">${html(row.time)}</span><span class="t n grow">${f.water(row.ml)}</span>
         <button class="s" data-edit="${row.id}" style="min-height:44px;padding:0 6px" aria-label="Edytuj wpis wody: ${html(row.time)}, ${f.water(row.ml)}">Zmień</button></div>`).join('')}` : ''}`,

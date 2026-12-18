@@ -40,6 +40,7 @@ W kodzie tylko nazwy ról (`styles/tokens.css`), żaden inny plik nie zawiera wa
 | track / track2 | #DEDED7 / #EDEDE8 | #34342F / #2A2A27 | tor pasków (na karcie / na tle) |
 | lime | #C6EA4F | #C6EA4F | postęp dnia, główny przycisk, aktywna zakładka, kreska celu, plakietka zmiany wagi |
 | onLime | #141414 | #141414 | tekst i ikony na limonce |
+| water / onWater | #35A7E8 / #08283A | #35A7E8 / #08283A | woda: kropla i pasek na karcie wody, przyciski „Dodaj” wody, pierścień wody w widżecie (od 1.5.1) |
 | btn / onBtn | #141414 / #FFFFFF | #F2F2EC / #121212 | okrągłe „+”, skaner, wybrany chip, „Nowy produkt” |
 | inv / onInv / invMuted | #141414 / #FFFFFF / #B5B5AC | #262624 / #F2F2EC / #A3A39A | ciemne karty: woda, cel w Ustawieniach, tempo w Postępach |
 | warn | #C2410C | #F2994A | „Ponad limit”, słupek ponad limit, „Sprawdź wartości” |

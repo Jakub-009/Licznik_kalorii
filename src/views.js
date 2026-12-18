@@ -84,7 +84,7 @@ export function today(ctx, requested = ctx.today) {
 
   const water = `<section class="water" aria-label="Woda"><div class="line">${icon('drop', 'drop')}
     <div class="grow"><span class="v n">${f.water(day.water)}</span><span class="of n"> z ${f.water(day.waterGoal)}</span></div>
-    <button class="pill-lime" data-go="water/${date}">${icon('plus', 'sm')}Dodaj</button></div>
+    <button class="pill-lime water-accent" data-go="water/${date}">${icon('plus', 'sm')}Dodaj</button></div>
     ${progressBar(day.waterGoal ? day.water / day.waterGoal : 0, 'track')}</section>`;
 
   const rows = day.entries;

@@ -23,6 +23,9 @@
   --track2: #EDEDE8;
   --lime: #C6EA4F;
   --on-lime: #141414;
+  /* Woda (karta wody, okno „Woda”) – ten sam niebieski co w widżecie, w obu motywach. */
+  --water: #35A7E8;
+  --on-water: #08283A;
   --btn: #141414;
   --on-btn: #FFFFFF;
   --inv: #141414;

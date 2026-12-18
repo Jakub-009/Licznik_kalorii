@@ -67,9 +67,9 @@ button.row:active, a.row:active { background: color-mix(in srgb, var(--ink) 6%, 
 .water .line { display: flex; align-items: center; gap: 12px; }
 .water .v { font-size: 19px; font-weight: 500; }
 .water .of { font-size: 13px; color: var(--inv-muted); }
-.water .drop { color: var(--lime); }
+.water .drop { color: var(--water); }
 .water .track { height: 6px; border-radius: 3px; background: var(--inv-track); margin-top: 10px; overflow: hidden; }
-.water .track > i { display: block; height: 100%; background: var(--lime); border-radius: 3px; }
+.water .track > i { display: block; height: 100%; background: var(--water); border-radius: 3px; }
 .pill-lime { min-height: 38px; padding: 0 14px 0 10px; border-radius: 19px; background: var(--lime); color: var(--on-lime); font-size: 13px; font-weight: 600;
   display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
 .meals { padding: 4px 0 8px; }
@@ -147,6 +147,8 @@ button.row:active, a.row:active { background: color-mix(in srgb, var(--ink) 6%, 
 .main-btn { min-height: 50px; border-radius: 25px; background: var(--lime); color: var(--on-lime); font-size: 15px; font-weight: 600; width: 100%;
   display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; }
 .main-btn:disabled { opacity: .5; }
+/* Przyciski dodawania wody: niebieskie zamiast limonkowych (karta wody, okno „Woda”). */
+.pill-lime.water-accent, .main-btn.water-accent { background: var(--water); color: var(--on-water); }
 .sec-btn { min-height: 46px; border-radius: 23px; background: var(--card); color: var(--ink); font-size: 14px; font-weight: 500;
   display: flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; padding: 0 16px; }
 .sec-btn.dark { background: var(--btn); color: var(--on-btn); }
