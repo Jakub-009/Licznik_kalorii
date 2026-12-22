@@ -157,6 +157,18 @@ export function weekSummary(start, days, today) {
   return {dates, finished:finished.length, logged:logged.length, balance, average};
 }
 
+// Podsumowanie wybranych dni (Postępy). „W celu”: nie więcej niż cel, a przy tyciu – nie mniej.
+export const inGoal = (day, direction) => direction === 'gain'
+  ? roundHalfUp(day.eaten) >= roundHalfUp(day.goal) : roundHalfUp(day.eaten) <= roundHalfUp(day.goal);
+export function periodSummary(dates, days, direction = 'lose') {
+  const logged = dates.filter(date => days.has(date));
+  return {
+    logged:logged.length,
+    hit:logged.filter(date => inGoal(days.get(date), direction)).length,
+    average:logged.length ? logged.reduce((sum, date) => sum + days.get(date).eaten, 0) / logged.length : null,
+  };
+}
+
 // Trend wagi w dniu: średnia ważeń z 7 dni (date−6 … date). weights: [{date, kg}].
 export function trendAt(weights, date) {
   const from = addDays(date, -6);

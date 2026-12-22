@@ -1,10 +1,11 @@
 // Ekrany główne: Dziś, Postępy, Produkty, Ustawienia, Kopia danych.
-import {addDays, ageAt, balanceChange14, isoDate, dayBalance, entryValues, legacyTime, matches, mealOf, parseDate, trendAt, validDate, weekStart, weekSummary, weightChange14} from './calc.js';
-import {byId, copySources, currentConfig, daySummary, daysWithFood, goalAt, live, loggedDays, mealsOn, settingsOf, sortedWeights, useCounts, weightAt} from './model.js';
+import {addDays, ageAt, balanceChange14, clockText, daysBetween, inGoal, isoDate, entryValues, legacyTime, matches, mealOf, parseDate, periodSummary, trendAt, validDate, weekStart, weightChange14} from './calc.js';
+import {byId, copySources, currentConfig, daySummary, daysWithFood, frequentWater, goalAt, live, loggedDays, mealsOn, settingsOf, sortedWeights, useCounts, usualMeal, weightAt} from './model.js';
 import {record} from './db.js';
 import {decodeBackup} from './backup.js';
 import {scanFlow} from './forms.js';
 import {chips, html, bindChips, progressBar} from '../ui/components.js';
+import {ringMarkup, showDay} from '../ui/ring.js';
 import * as f from '../ui/format.js';
 import {icon, filledStar} from '../ui/icons.js';
 import {t} from '../ui/texts.js';
@@ -15,11 +16,15 @@ export function frame(screen, route) {
 }
 
 // Pigułka nawigacji: trzy równe pola, limonkowy wskaźnik przesuwa się pod ikonami (także razem z palcem).
+// Obok duży „+”: na Dziś dodaje do oglądanego dnia, w Postępach na dziś, w Produktach – nowy produkt.
 export const TAB_ICONS = {today:'house', progress:'chart', products:'apple'};
-export function nav(active) {
+export function nav(active, route = '') {
   const names = Object.keys(TAB_ICONS);
-  return `<nav class="nav" aria-label="Nawigacja główna" style="--pos:${names.indexOf(active)}"><span class="ind" aria-hidden="true"></span>${names.map(name =>
-    `<a href="#" data-tab="${name}" ${name === active ? 'aria-current="page"' : ''}><span class="ic">${icon(TAB_ICONS[name])}</span><span class="label">${t.tabs[name]}</span></a>`).join('')}</nav><div class="nav-fade"></div>`;
+  const date = active === 'today' ? route.split('/')[1] : '';
+  const plus = active === 'products' ? ['product/new/list', 'Nowy produkt'] : ['add' + (validDate(date) ? '/' + date : ''), 'Dodaj posiłek'];
+  return `<div class="nav-row"><nav class="nav" aria-label="Nawigacja główna" style="--pos:${names.indexOf(active)}"><span class="ind" aria-hidden="true"></span>${names.map(name =>
+    `<a href="#" data-tab="${name}" ${name === active ? 'aria-current="page"' : ''}><span class="ic">${icon(TAB_ICONS[name])}</span><span class="label">${t.tabs[name]}</span></a>`).join('')}</nav>
+    <button class="fab" data-go="${plus[0]}" aria-label="${plus[1]}">${icon('plus')}</button></div><div class="nav-fade"></div>`;
 }
 
 export function missing() {
@@ -56,60 +61,117 @@ function dayStrip(data, date, today) {
     <button class="visually-hidden" data-week="1" ${end >= today ? 'disabled' : ''}>Następny tydzień</button></div>`;
 }
 
+// Stan ekranu między narysowaniami: rozwinięte posiłki (data/posiłek) i otwarte ilości wody.
+const openMeals = new Set();
+let waterOpen = false;
+
 export function today(ctx, requested = ctx.today) {
   const {data} = ctx;
   const date = validDate(requested) && requested <= ctx.today ? requested : ctx.today;
   const isToday = date === ctx.today;
   const day = daySummary(data, date);
   const goal = day.goal?.goal ?? 0;
-  const eaten = day.total.kcal;
-  const balance = dayBalance(goal, eaten);
   const targets = day.targets ?? {protein:0, carbs:0, fat:0};
   const title = dayTitle(date, ctx.today);
+  const groups = mealsOn(day.entries);
 
   const header = `<header class="top"><h1 class="grow" tabindex="-1">${html(title)}</h1>
     ${isToday ? '' : '<button class="today-btn" data-tab="today">Dziś</button>'}${settingsButton}</header>${dayStrip(data, date, ctx.today)}`;
 
-  const hero = `<section class="hero${balance.over ? ' over' : ''}" aria-label="Kalorie dnia">
-    <div class="big-line"><span class="big n">${f.kcalNumber(balance.shown)}</span><span class="unit">${balance.over ? 'kcal ponad cel' : 'kcal zostało'}</span></div>
-    ${progressBar(goal ? eaten / goal : 0)}
-    <div class="pair2"><div><div class="v n">${f.kcal(eaten)}</div><div class="s">Zjedzone</div></div>
-      <div><div class="v n">${f.kcal(goal)}</div><div class="s">Cel dzienny</div></div></div></section>`;
+  // Liczby i pierścień rysuje ui/ring.js (razem z ruchem); czytnik ekranu dostaje gotowe zdanie.
+  const balance = Math.round(goal - day.total.kcal);
+  const spoken = `${goal ? f.kcal(Math.abs(balance)) + (balance < 0 ? ' ponad cel' : ' zostało') : 'Brak celu'}, zjedzone ${f.kcal(day.total.kcal)}, woda ${f.water(day.water)} z ${f.water(day.waterGoal)}`;
+  const amounts = frequentWater(data, ctx.today);
+  const hero = `<section class="hero" aria-label="Kalorie i woda">${ringMarkup()}
+    <div class="hero-side"><p class="visually-hidden">${html(spoken)}</p>
+      <div aria-hidden="true"><div class="big n" data-left></div><div class="unit" data-left-label></div><div class="s n" data-eaten></div></div>
+      <button class="water-btn" data-water-toggle aria-expanded="false" aria-label="Dodaj wodę"><span>Woda</span>${icon('plus')}</button></div></section>
+    <div class="fold water-fold" data-water-fold inert><div><div class="water-chips">${amounts.map(ml => `<button data-ml="${ml}" aria-label="Dodaj ${f.water(ml)} wody">${f.water(ml)}</button>`).join('')}
+      <button data-go="water/${date}" aria-label="Inna ilość i wpisy wody">Inna</button></div></div></div>`;
 
-  const macro = (value, target, name) => `<div class="card macro"><div class="v n">${f.number(Math.round(value))} g</div>
-    <div class="s n">z ${f.number(target)} g</div><div class="name">${name}</div>${progressBar(target ? value / target : 0, 'thin')}</div>`;
-  const macros = `<section class="macros" aria-label="Makroskładniki">${macro(day.total.protein, targets.protein, 'Białko')}
-    ${macro(day.total.carbs, targets.carbs, 'Węglowodany')}${macro(day.total.fat, targets.fat, 'Tłuszcz')}</section>
-    ${day.total.missingMacros ? `<p class="s" style="margin:-4px 4px 0">${f.counted(day.total.missingMacros, t.foodEntries)} bez makroskładników</p>` : ''}`;
+  const ratio = (value, target) => target ? Math.min(1, value / target) : 0;
+  const macro = (key, name) => `<div class="macro" style="--c:var(--x-${key})"><div class="name">${name}</div>
+    <div class="n"><span class="v">${f.number(Math.round(day.total[key]))}</span><span class="s"> / ${f.grams(targets[key])}</span></div>${progressBar(ratio(day.total[key], targets[key]), 'thin')}</div>`;
+  const macros = `<section class="macros" aria-label="Makroskładniki">${macro('protein', 'Białko')}${macro('carbs', 'Węglowodany')}${macro('fat', 'Tłuszcz')}</section>
+    ${day.total.missingMacros ? `<p class="s" style="margin:-8px 6px 0">${f.counted(day.total.missingMacros, t.foodEntries)} bez makroskładników</p>` : ''}`;
 
-  const water = `<section class="water" aria-label="Woda"><div class="line">${icon('drop', 'drop')}
-    <div class="grow"><span class="v n">${f.water(day.water)}</span><span class="of n"> z ${f.water(day.waterGoal)}</span></div>
-    <button class="pill-lime water-accent" data-go="water/${date}">${icon('plus', 'sm')}Dodaj</button></div>
-    ${progressBar(day.waterGoal ? day.water / day.waterGoal : 0, 'track')}</section>`;
+  // Podpowiedź na teraz: tylko dziś i tylko, gdy posiłek naprawdę się powtarza.
+  const usual = isToday ? usualMeal(data, ctx.today) : null;
+  const rowName = row => row.name || 'Szybki wpis';
+  const rowAmount = row => row.quick ? '' : row.pieces && row.portionName ? `${f.number(row.pieces, 1)} × ${row.portionName}` : f.amount(row.amount, row.unit);
+  const usualText = usual && (usual.rows.length === 1 ? [rowName(usual.rows[0]), rowAmount(usual.rows[0])].filter(Boolean).join(', ') : usual.rows.map(rowName).join(', '));
+  const tip = usual ? `<section class="tip" aria-label="Podpowiedź"><div class="grow"><div class="s">Zwykle ${t.mealsFor[usual.meal]}</div><div class="t">${html(usualText)}</div></div>
+    <button class="pill-lime" data-usual aria-label="Dodaj ${t.mealsTo[usual.meal]}: ${html(usualText)}, ${f.kcal(usual.kcal)}">${icon('plus', 'sm')}${f.kcal(usual.kcal)}</button></section>` : '';
 
-  const rows = day.entries;
-  const canCopy = copySources(data, date, 1).length > 0;
-  // Zawsze ta sama nazwa: akcja dopisuje wpisy z wybranego wcześniejszego dnia do oglądanego dnia.
-  const copyLink = canCopy ? '<button class="link" data-copy>Kopiuj z innego dnia</button>' : '';
   const entryRow = row => {
     // Szybki wpis bez nazwy ma tytuł „Szybki wpis” – bez powtórzenia w podpisie.
-    const sub = row.quick ? (row.name ? 'Szybki wpis' : '') : row.pieces && row.portionName ? `${f.number(row.pieces, 1)} × ${row.portionName} · ${f.amount(row.amount, row.unit)}` : f.amount(row.amount, row.unit);
-    return `<button class="row entry" data-go="entry/${row.id}"><div class="grow"><div class="t">${html(row.name || 'Szybki wpis')}</div>${sub ? `<div class="s n">${html(sub)}</div>` : ''}</div>
-      <div class="right kc n">${f.kcalNumber(entryValues(row).kcal)} <small>kcal</small></div></button>`;
+    const sub = row.quick ? (row.name ? 'Szybki wpis' : '') : row.pieces && row.portionName ? `${rowAmount(row)} · ${f.amount(row.amount, row.unit)}` : rowAmount(row);
+    return `<button class="row entry" data-go="entry/${row.id}"><div class="grow"><div class="t">${html(rowName(row))}</div>${sub ? `<div class="s n">${html(sub)}</div>` : ''}</div>
+      <div class="right kc n">${f.kcalNumber(entryValues(row).kcal)}</div></button>`;
   };
-  // Tylko posiłki z wpisami – pustych nie ma na liście. Nazwa posiłku otwiera jego menu, „+” dodaje do niego.
-  const list = mealsOn(rows).map(group => `<div class="meal"><div class="mealh">
-      <button class="mname" data-meal-menu="${group.meal}">${icon(t.mealIcons[group.meal], 'sm')}<span class="grow">${t.meals[group.meal]}</span><span class="s n">${f.kcal(group.kcal)}</span></button>
-      <button class="mplus" data-go="add/${date}/${group.meal}" aria-label="Dodaj ${t.mealsTo[group.meal]}">${icon('plus', 'sm')}</button></div>
-    ${group.rows.map(entryRow).join('')}</div>`).join('');
-  const meals = `<section class="card meals" aria-label="Posiłki"><div class="mh"><span class="t name grow">Posiłki</span>${copyLink}
-      ${rows.length ? `<button class="ib more" data-menu aria-label="Więcej opcji">${icon('more')}</button><button class="add" data-go="add/${date}" aria-label="Dodaj posiłek">${icon('plus')}</button>` : ''}</div>
-    ${rows.length ? list : `<div class="first-add"><button class="sec-btn dark" data-go="add/${date}">${icon('plus', 'sm')}Dodaj posiłek</button></div>`}</section>`;
+  // Jeden wiersz na posiłek; dotknięcie rozwija wpisy. Pustych posiłków nie ma na liście.
+  const list = groups.map(group => {
+    const key = `${date}/${group.meal}`;
+    const open = openMeals.has(key);
+    return `<div class="meal${open ? ' open' : ''}" data-meal="${group.meal}" style="--c:var(--m-${group.meal})">
+      <button class="mealh" data-toggle="${group.meal}" aria-expanded="${open}"><span class="mic">${icon(t.mealIcons[group.meal])}</span>
+        <span class="grow"><span class="t b">${t.meals[group.meal]}</span><span class="s names">${html([...new Set(group.rows.map(rowName))].join(', '))}</span></span>
+        <span class="kc n">${f.kcalNumber(group.kcal)}<span class="visually-hidden"> kcal</span></span></button>
+      <div class="fold" ${open ? '' : 'inert'}><div>${group.rows.map(entryRow).join('')}
+        <div class="meal-actions"><button data-go="add/${date}/${group.meal}" aria-label="Dodaj ${t.mealsTo[group.meal]}">${icon('plus', 'sm')}Dodaj</button>
+          <button data-meal-menu="${group.meal}" aria-label="Więcej opcji: ${t.meals[group.meal]}">${icon('more', 'sm')}Więcej</button></div></div></div></div>`;
+  }).join('');
+  // Zawsze ta sama nazwa: akcja dopisuje wpisy z wybranego wcześniejszego dnia do oglądanego dnia.
+  const canCopy = copySources(data, date, 1).length > 0;
+  const tools = canCopy || groups.length ? `<div class="day-tools">${canCopy ? '<button class="link" data-copy>Kopiuj z innego dnia</button>' : ''}<span class="grow"></span>
+    ${groups.length ? `<button class="ib" data-menu aria-label="Więcej opcji dnia">${icon('more')}</button>` : ''}</div>` : '';
+  const meals = `<section class="meals" aria-label="Posiłki">${groups.length ? list : '<p class="empty">Brak wpisów.</p>'}${tools}</section>`;
+
+  const shownDay = {
+    date, goal, waterGoal:day.waterGoal, eaten:day.total.kcal, water:day.water,
+    meals:Object.fromEntries(groups.map(group => [group.meal, group.kcal])),
+    macros:['protein', 'carbs', 'fat'].map(key => ratio(day.total[key], targets[key])),
+  };
 
   return {
     title, tab:'today',
-    html: `${header}<main>${hero}${macros}${water}${meals}</main>`,
+    paint(root) { showDay(root.querySelector('.hero'), shownDay, {active:false}); },
+    html: `${header}<main>${hero}${macros}${tip}${meals}</main>`,
     mount(root) {
+      const active = ctx.route.split('/')[0] === 'today';
+      const added = showDay(root.querySelector('.hero'), shownDay, {active, isToday});
+      for (const meal of added) root.querySelector(`.meal[data-meal="${meal}"]`)?.classList.add('flash');
+
+      const toggleFold = (fold, button, open) => { fold.inert = !open; button.setAttribute('aria-expanded', String(open)); };
+      const waterButton = root.querySelector('[data-water-toggle]');
+      const waterFold = root.querySelector('[data-water-fold]');
+      const setWater = open => { waterOpen = open; waterFold.classList.toggle('open', open); waterButton.classList.toggle('open', open); toggleFold(waterFold, waterButton, open); };
+      if (active && waterOpen) {
+        // Po dodaniu wody ekran rysuje się od nowa – ilości zwijają się płynnie, a nie znikają.
+        waterFold.classList.add('open'); waterButton.classList.add('open');
+        void waterFold.offsetHeight;
+        setWater(false);
+      }
+      waterButton.addEventListener('click', () => setWater(!waterOpen));
+      for (const button of root.querySelectorAll('[data-ml]')) button.addEventListener('click', () => {
+        const ml = Number(button.dataset.ml);
+        ctx.commit(next => { next.water.push(record({date, time:isToday ? clockText() : '12:00', ml})); }, {then:'stay', message:`Dodano ${f.water(ml)} wody`});
+      });
+      root.querySelector('[data-usual]')?.addEventListener('click', () => {
+        ctx.commit(next => {
+          for (const row of usual.rows) {
+            const {id, createdAt, updatedAt, ...rest} = row;
+            next.food.push(record({...rest, meal:usual.meal, time:clockText(), date}));
+          }
+        }, {then:'stay', message:'Dodano ' + f.kcal(usual.kcal)});
+      });
+      for (const button of root.querySelectorAll('[data-toggle]')) button.addEventListener('click', () => {
+        const meal = button.closest('.meal');
+        const open = meal.classList.toggle('open');
+        openMeals[open ? 'add' : 'delete'](`${date}/${button.dataset.toggle}`);
+        toggleFold(meal.querySelector('.fold'), button, open);
+      });
+
       const show = value => { if (value === ctx.today) ctx.tab('today'); else ctx.replace('today/' + value); };
       root.querySelector('.days-row').addEventListener('click', event => {
         const button = event.target.closest('[data-day]');
@@ -191,73 +253,92 @@ async function mealMenu(ctx, date, meal) {
 }
 
 // ───────────── Postępy ─────────────
-export function progress(ctx, offsetText = '0') {
+// Ostatnie 7 albo 14 zakończonych dni (dzisiejszy, niepełny, zaniżałby średnią); strzałki cofają o cały okres.
+let shownBars = ''; // słupki rosną po wejściu na ekran i po zmianie okresu, nie przy każdym rysowaniu
+export function progress(ctx, rangeText = '7', offsetText = '0') {
   const {data} = ctx;
-  const offset = Math.min(0, Number(offsetText) || 0);
-  const start = addDays(weekStart(ctx.today), offset * 7);
-  const end = addDays(start, 6);
+  const range = rangeText === '14' ? 14 : 7;
+  const offset = Math.min(0, Math.trunc(Number(offsetText)) || 0);
+  const end = addDays(ctx.today, -1 + offset * range);
+  const dates = Array.from({length:range}, (_, i) => addDays(end, i - range + 1));
   const days = loggedDays(data);
-  const week = weekSummary(start, days, ctx.today);
-  const scale = Math.max(2400, ...week.dates.map(date => Math.max(days.get(date)?.eaten ?? 0, days.get(date)?.goal ?? 0))) * 1.05;
-  const px = value => Math.round(value / scale * 120);
-  const bars = week.dates.map((date, i) => {
+  const direction = currentConfig(data)?.plan.direction;
+  const summary = periodSummary(dates, days, direction);
+  const older = [...days.keys()].some(date => date < dates[0]);
+  const goals = dates.map(date => days.get(date)?.goal ?? goalAt(data, date)?.goal ?? 0);
+  const scale = Math.max(1, ...goals, ...dates.map(date => days.get(date)?.eaten ?? 0)) * 1.04;
+  const height = value => (value / scale * 100).toFixed(2);
+  const period = f.weekRange(dates[0], end);
+  const bars = dates.map((date, i) => {
     const day = days.get(date);
-    const goal = date <= ctx.today ? goalAt(data, date)?.goal : null;
-    const isToday = date === ctx.today;
-    const bar = day
-      ? `<div class="bar-v${day.eaten > day.goal ? ' over' : ''}${isToday ? ' today' : ''}" style="height:${Math.max(3, px(day.eaten))}px"></div>`
-      : '<div class="bar-v none"></div>';
-    const limit = goal ? `<div class="lim" style="bottom:${px(goal)}px"></div>` : '';
-    return `<div class="col${isToday ? ' is-today' : ''}"><div class="plot">${bar}${limit}</div><span class="s">${t.weekdaysShort[i]}</span></div>`;
+    const label = `${t.weekdaysTitle[weekdayIndex(date)]}, ${f.dayMonth(date)}`;
+    return `<button class="col" data-day="${date}" aria-pressed="false" aria-label="${html(label + ', ' + (day ? f.kcal(day.eaten) : 'bez wpisów'))}">
+      <span class="plot"><i class="${day ? (inGoal(day, direction) ? '' : 'over') : 'none'}" style="${day ? `height:${height(day.eaten)}%;` : ''}animation-delay:${i * (range === 7 ? 40 : 22)}ms"></i></span>
+      <span class="wd">${range === 7 ? t.weekdaysShort[weekdayIndex(date)] : Number(date.slice(8))}</span></button>`;
   }).join('');
-  const over = week.balance < 0;
-  const stats = week.finished
-    ? `<div><div class="n b${over ? ' warn' : ''}" style="font-size:18px">${week.logged ? f.kcalNumber(Math.abs(week.balance)) : '–'}</div><div class="s">${over ? 'Powyżej celu (kcal)' : 'Poniżej celu (kcal)'}</div></div>
-       <div><div class="n b" style="font-size:18px">${week.average == null ? '–' : f.kcalNumber(week.average)}</div><div class="s">Średnio dziennie (kcal)</div></div>
-       <div><div class="n b" style="font-size:18px">${week.logged} z ${week.finished}</div><div class="s">Dni z wpisami</div></div>`
-    : '<p class="s" style="grid-column:1/-1">Podsumowanie pojawi się jutro.</p>';
+  // Linia celu schodkowo: cel zmienia się razem z wagą i ustawieniami.
+  const goalLine = goals.map((goal, i) => `${i ? 'V' : 'M0 '}${(100 - height(goal)).toFixed(2)}H${((i + 1) * 100 / range).toFixed(2)}`).join('');
+  const first = !days.size || [...days.keys()].every(date => date >= ctx.today);
+  const total = summary.logged ? {big:f.kcal(summary.average), text:`${offset ? period : 'Średnio dziennie'} · ${summary.hit} z ${f.counted(summary.logged, t.daysOf)} w celu`}
+    : {big:'–', text:first ? 'Podsumowanie pojawi się jutro.' : `${period} · brak wpisów`};
+  const kcalCard = `<section class="card pcard"><div class="phead"><div class="grow pbig n" data-big>${total.big}</div>
+      <button class="ib" data-shift="-1" aria-label="Wcześniejsze dni" ${older ? '' : 'disabled'}>${icon('left')}</button>
+      <button class="ib" data-shift="1" aria-label="Późniejsze dni" ${offset >= 0 ? 'disabled' : ''}>${icon('right')}</button></div><div class="s n ptext" aria-live="polite" data-text>${html(total.text)}</div>
+    <div class="bars r${range}" data-bars>${bars}<svg class="goal" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="${goalLine}" vector-effect="non-scaling-stroke"/></svg></div></section>`;
 
   const weights = sortedWeights(data);
-  const trend = trendAt(weights, ctx.today);
   const latest = weights[weights.length - 1];
   const change = weightChange14(weights, ctx.today);
   const balance14 = balanceChange14(days, ctx.today);
-  const chartFrom = addDays(ctx.today, -55);
-  const shown = weights.filter(row => row.date >= chartFrom);
   let chart = '';
+  let weightText = latest ? `Ważenie: ${f.dayMonth(latest.date)}` : '';
+  // Wykres od pierwszego ważenia, najwyżej pół roku.
+  const shown = latest ? weights.filter(row => row.date >= addDays(latest.date, -182)) : [];
   if (shown.length >= 2) {
-    const values = shown.map(row => row.kg);
-    const min = Math.min(...values) - 0.5, max = Math.max(...values) + 0.5;
-    const x = date => 8 + (55 + (Date.parse(date) - Date.parse(ctx.today)) / 86400000) / 55 * 310;
-    const y = kg => 10 + (max - kg) / (max - min) * 120;
-    const dots = shown.map(row => `<circle cx="${x(row.date).toFixed(1)}" cy="${y(row.kg).toFixed(1)}" r="3"/>`).join('');
-    const line = shown.map(row => `${x(row.date).toFixed(1)},${y(trendAt(weights, row.date)).toFixed(1)}`).join(' ');
-    chart = `<svg class="chart" viewBox="0 0 326 140" role="img" aria-label="Waga z 8 tygodni"><line x1="0" y1="130" x2="326" y2="130" stroke="var(--track)"/>
-      <g fill="var(--muted)" opacity=".55">${dots}</g><polyline points="${line}" fill="none" stroke="var(--ink)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      <div class="s" style="display:flex;justify-content:space-between;margin-top:6px"><span>${f.shortDate(chartFrom)}</span><span>${f.shortDate(ctx.today)}</span></div>`;
+    const points = shown.map(row => ({x:daysBetween(shown[0].date, row.date), kg:trendAt(weights, row.date)}));
+    const values = points.map(point => point.kg);
+    const low = Math.min(...values), span = Math.max(0.6, Math.max(...values) - low);
+    const x = point => point.x / points[points.length - 1].x * 332;
+    const y = point => 14 + (low + span - point.kg) / span * 62;
+    const line = points.map((point, i) => {
+      if (!i) return `M0 ${y(point).toFixed(1)}`;
+      const middle = ((x(points[i - 1]) + x(point)) / 2).toFixed(1);
+      return `C${middle} ${y(points[i - 1]).toFixed(1)} ${middle} ${y(point).toFixed(1)} ${x(point).toFixed(1)} ${y(point).toFixed(1)}`;
+    }).join('');
+    weightText = `Średnia z 7 dni · ${f.signedKg(points[points.length - 1].kg - points[0].kg)} od ${f.dayMonth(shown[0].date)}`;
+    chart = `<svg class="wchart" viewBox="0 0 332 116" preserveAspectRatio="none" role="img" aria-label="Waga od ${html(f.dayMonth(shown[0].date))}: z ${f.kg(points[0].kg)} do ${f.kg(points[points.length - 1].kg)}">
+      <path class="area" d="${line}V116H0Z"/><path class="line" d="${line}" vector-effect="non-scaling-stroke"/></svg>`;
   }
-  const weightCard = `<section class="card" style="padding:18px">
-    ${latest ? `<div style="display:flex;align-items:flex-end;justify-content:space-between;gap:12px"><div><div class="n b" style="font-size:30px;line-height:36px">${f.kg(trend ?? latest.kg)}</div>
-      <div class="s">${trend != null ? 'Średnia z 7 dni · ostatnie ważenie ' + f.kg(latest.kg) : 'Ostatnie ważenie: ' + html(f.shortDate(latest.date))}</div></div>
-      ${change != null ? `<span class="badge n" style="margin-bottom:22px" aria-label="Zmiana wagi w 14 dni: ${f.signedKg(change)}">${f.signedKg(change)}</span>` : ''}</div>${chart}`
-      : '<p class="s">Brak ważeń.</p>'}
-    <button class="sec-btn raised" data-go="weigh" style="margin-top:14px;width:100%">${icon('scale', 'sm')}Dodaj ważenie</button></section>`;
-  const tempo = `<section class="inv-card"><div class="s" style="margin-bottom:8px">Ostatnie 14 dni</div>
-    <div class="grid2"><div><div class="n b" style="font-size:20px;line-height:28px">${change != null ? f.signedKg(change) : '–'}</div><div class="s">Zmiana wagi</div></div>
-    <div><div class="n b" style="font-size:20px;line-height:28px;color:var(--lime)">${balance14 ? '≈ ' + f.signedKg(balance14.kg) : '–'}</div><div class="s">Szacunek z kalorii${balance14 ? ' · ' + f.counted(balance14.logged, t.days) + ' z wpisami' : ''}</div></div></div></section>`;
+  const weightCard = `<section class="card pcard"><div class="phead"><div class="grow"><div class="pbig n">${latest ? f.kg(trendAt(weights, latest.date)) : 'Waga'}</div><div class="s n">${latest ? html(weightText) : 'Brak ważeń.'}</div></div>
+      <button class="add" data-go="weigh" aria-label="Dodaj ważenie">${icon('plus')}</button></div>${chart || '<div style="height:18px"></div>'}</section>`;
+  const tempo = `<section class="card tempo"><div class="s">Ostatnie 14 dni</div><div class="grid2">
+    <div><div class="n t2">${change != null ? f.signedKg(change) : '–'}</div><div class="s">Zmiana wagi</div></div>
+    <div><div class="n t2">${balance14 ? '≈ ' + f.signedKg(balance14.kg) : '–'}</div><div class="s">Szacunek z kalorii${balance14 ? ' · ' + f.counted(balance14.logged, t.days) + ' z wpisami' : ''}</div></div></div></section>`;
 
   return {
     title:'Postępy', tab:'progress',
-    html:`<header class="top"><h1 class="grow" tabindex="-1">Postępy</h1>${settingsButton}</header>
-    <main><section class="card" style="padding:12px 18px 20px">
-      <div style="display:flex;align-items:center;margin:0 -10px 10px"><button class="ib" data-week="${offset - 1}" aria-label="Poprzedni tydzień">${icon('left')}</button>
-      <div class="grow b" style="text-align:center">${html(f.weekRange(start, end))}</div>
-      <button class="ib" data-week="${offset + 1}" aria-label="Następny tydzień" ${offset >= 0 ? 'disabled' : ''}>${icon('right')}</button></div>
-      <div class="week" role="img" aria-label="Kalorie w dniach tygodnia na tle celu">${bars}</div>
-      <div class="pair" style="margin-top:18px">${stats}</div></section>
-      ${weightCard}${tempo}</main>`,
+    html:`<header class="top"><h1 class="grow" tabindex="-1">Postępy</h1><div class="range">${chips('range', [{value:7, label:'7 dni'}, {value:14, label:'14 dni'}], range, {seg:true})}</div>${settingsButton}</header>
+    <main>${kcalCard}${weightCard}${tempo}</main>`,
     mount(root) {
-      for (const button of root.querySelectorAll('[data-week]')) button.addEventListener('click', () => ctx.replace('progress/' + button.dataset.week));
+      const box = root.querySelector('[data-bars]');
+      const key = `${range}/${end}/${Math.round(summary.average ?? 0)}`;
+      if (key !== shownBars) {
+        if (ctx.route.split('/')[0] === 'progress') { shownBars = key; box.classList.add('grow-in'); } else box.classList.add('waiting');
+      }
+      bindChips(root, 'range', value => ctx.replace('progress/' + value));
+      for (const button of root.querySelectorAll('[data-shift]')) button.addEventListener('click', () => ctx.replace(`progress/${range}/${offset + Number(button.dataset.shift)}`));
+      box.addEventListener('click', event => {
+        const column = event.target.closest('.col');
+        if (!column) return;
+        const on = column.getAttribute('aria-pressed') !== 'true';
+        for (const other of box.querySelectorAll('.col')) other.setAttribute('aria-pressed', String(on && other === column));
+        const date = column.dataset.day;
+        const day = days.get(date);
+        const name = `${t.weekdaysTitle[weekdayIndex(date)]}, ${f.dayMonth(date)}`;
+        const left = day ? Math.round(day.goal) - Math.round(day.eaten) : 0;
+        root.querySelector('[data-big]').textContent = on ? (day ? f.kcal(day.eaten) : '–') : total.big;
+        root.querySelector('[data-text]').textContent = on ? `${name} · ${day ? (left ? f.number(Math.abs(left)) + (left > 0 ? ' poniżej celu' : ' ponad cel') : 'równo z celem') : 'bez wpisów'}` : total.text;
+      });
     },
   };
 }
@@ -316,7 +397,7 @@ export function products(ctx, requested = 'az') {
   };
   return {
     title:'Produkty', tab:'products',
-    html:`<header class="top"><h1 class="grow" tabindex="-1">Produkty</h1><button class="add" data-go="product/new/list" aria-label="Nowy produkt" style="margin-right:4px">${icon('plus')}</button>${settingsButton}</header>
+    html:`<header class="top"><h1 class="grow" tabindex="-1">Produkty</h1>${settingsButton}</header>
     <main><div class="sticky-search"><label class="search">${icon('search', '', 'color:var(--muted)')}<input type="search" placeholder="Szukaj produktu" aria-label="Szukaj produktu" value="${html(productsQuery)}" autocomplete="off">
       <button class="ib scan" data-scan aria-label="Skanuj kod kreskowy">${icon('scan')}</button></label>
       ${chips('mode', [{value:'az', label:'A–Z'}, {value:'often', label:'Często'}, {value:'favorites', label:'Ulubione'}], mode)}</div>

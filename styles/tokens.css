@@ -23,9 +23,25 @@
   --track2: #EDEDE8;
   --lime: #C6EA4F;
   --on-lime: #141414;
-  /* Woda (karta wody, okno „Woda”) – ten sam niebieski co w widżecie, w obu motywach. */
+  /* Woda: przyciski – ten sam niebieski co w widżecie, w obu motywach. */
   --water: #35A7E8;
   --on-water: #08283A;
+  /* Woda w pierścieniu dnia i chipy z ilością wody. */
+  --water-track: #E1F1FB;
+  --water-fill: #58B8EE;
+  /* Posiłki: jasne, żywe kolory (kółko z ikoną, nowy kawałek pierścienia). Cztery kolory na sześć posiłków.
+     Bez pomarańczowego i czerwonego – te znaczą „ponad cel”. */
+  --m-breakfast: #FFCB45;
+  --m-brunch: #FFCB45;
+  --m-lunch: #35C9A5;
+  --m-tea: #FF94BC;
+  --m-snacks: #FF94BC;
+  --m-dinner: #A596FF;
+  --on-meal: #141414;
+  /* Makroskładniki: głębokie kolory, inne niż posiłków. */
+  --x-protein: #A8325A;
+  --x-carbs: #A97B3C;
+  --x-fat: #3D5A98;
   --btn: #141414;
   --on-btn: #FFFFFF;
   --inv: #141414;
@@ -33,6 +49,8 @@
   --inv-muted: #B5B5AC;
   --inv-track: #34342F;
   --warn: #C2410C;
+  /* Ponad cel na rysunkach (pierścień, słupki); tekst ma ciemniejsze --warn. */
+  --over: #F2994A;
   --nav: #141414;
   --nav-fg: #FFFFFF;
   --sheet: #FFFFFF;
@@ -70,6 +88,11 @@
   --inv-muted: #A3A39A;
   --inv-track: #3A3A36;
   --warn: #F2994A;
+  --water-track: #1D3442;
+  --water-fill: #1B74A9;
+  --x-protein: #E07A9B;
+  --x-carbs: #D3A565;
+  --x-fat: #8CA6E8;
   --nav: #262624;
   --nav-fg: #F2F2EC;
   --sheet: #1A1A18;
@@ -96,6 +119,11 @@
     --inv-muted: #A3A39A;
     --inv-track: #3A3A36;
     --warn: #F2994A;
+    --water-track: #1D3442;
+    --water-fill: #1B74A9;
+    --x-protein: #E07A9B;
+    --x-carbs: #D3A565;
+    --x-fat: #8CA6E8;
     --nav: #262624;
     --nav-fg: #F2F2EC;
     --sheet: #1A1A18;

@@ -5,6 +5,7 @@ export const t = {
   meals: {breakfast:'Śniadanie', brunch:'II śniadanie', lunch:'Obiad', tea:'Podwieczorek', dinner:'Kolacja', snacks:'Przekąski'},
   mealsTo: {breakfast:'do śniadania', brunch:'do II śniadania', lunch:'do obiadu', tea:'do podwieczorku', dinner:'do kolacji', snacks:'do przekąsek'},
   mealsFrom: {breakfast:'ze śniadania', brunch:'z II śniadania', lunch:'z obiadu', tea:'z podwieczorku', dinner:'z kolacji', snacks:'z przekąsek'},
+  mealsFor: {breakfast:'na śniadanie', brunch:'na II śniadanie', lunch:'na obiad', tea:'na podwieczorek', dinner:'na kolację', snacks:'na przekąskę'},
   mealIcons: {breakfast:'sunrise', brunch:'sun', lunch:'utensils', tea:'coffee', dinner:'moon', snacks:'cookie'},
   activity: {
     low: ['Mała', 'praca siedząca, bez treningów'],
@@ -24,6 +25,7 @@ export const t = {
   weighings: {one:'ważenie', few:'ważenia', many:'ważeń', other:'ważenia'},
   times: {one:'raz', few:'razy', many:'razy', other:'razy'},
   days: {one:'dzień', few:'dni', many:'dni', other:'dnia'},
+  daysOf: {one:'dnia', few:'dni', many:'dni', other:'dnia'},
   ingredients: {one:'składnik', few:'składniki', many:'składników', other:'składnika'},
   ingredientsLoc: {one:'składniku', few:'składnikach', many:'składnikach', other:'składnika'},
   added: 'Dodano',

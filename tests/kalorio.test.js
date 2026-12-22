@@ -405,3 +405,80 @@ test('1.4: widżet – teksty na dziś i kolejne dni', () => {
   assert.equal(over.unit, 'kcal ponad cel');
   assert.equal(over.fraction, 1);
 });
+
+// ───────────── wersja 1.6 ─────────────
+const foodRow = (id, date, meal, productId, extra = {}) => ({id, date, meal, time:'08:00', productId, name:productId ?? '', unit:'g', amount:50,
+  per100:{kcal:200, protein:1, carbs:1, fat:1}, quick:false, pieces:null, portionName:null, createdAt:date + 'T07:00:00.000Z', deleted:false, ...extra});
+const morning = new Date(2026, 11, 22, 8, 0); // wtorek
+
+test('1.6: podpowiedź – zestaw, który się powtarza, z ilościami z ostatniego razu', () => {
+  const data = emptyData();
+  for (const [i, date] of ['2026-12-16', '2026-12-17', '2026-12-18'].entries()) {
+    data.food.push(foodRow('a' + i, date, 'breakfast', 'chleb', {amount:60 + i * 10}), foodRow('b' + i, date, 'breakfast', 'szynka'));
+  }
+  const usual = m.usualMeal(data, '2026-12-22', morning);
+  assert.equal(usual.meal, 'breakfast');
+  assert.deepEqual(usual.rows.map(row => row.productId), ['chleb', 'szynka']);
+  assert.equal(usual.rows[0].amount, 80);
+  assert.equal(usual.kcal, 160 + 100);
+  // Posiłek już wpisany albo inna pora – bez podpowiedzi.
+  assert.equal(m.usualMeal(data, '2026-12-22', new Date(2026, 11, 22, 14, 0)), null);
+  data.food.push(foodRow('x', '2026-12-22', 'breakfast', 'jajko'));
+  assert.equal(m.usualMeal(data, '2026-12-22', morning), null);
+});
+
+test('1.6: podpowiedź – kanapki z różnymi dodatkami: tylko to, co jest prawie zawsze', () => {
+  const data = emptyData();
+  for (const [i, date] of ['2026-12-15', '2026-12-16', '2026-12-17', '2026-12-18', '2026-12-21'].entries()) {
+    data.food.push(foodRow('a' + i, date, 'breakfast', 'chleb'), foodRow('b' + i, date, 'breakfast', 'maslo'), foodRow('c' + i, date, 'breakfast', 'dodatek' + i));
+  }
+  assert.deepEqual(m.usualMeal(data, '2026-12-22', morning).rows.map(row => row.productId).sort(), ['chleb', 'maslo']);
+});
+
+test('1.6: podpowiedź – bez wzorca nic, weekend liczony osobno, usunięte wpisy pominięte', () => {
+  const data = emptyData();
+  for (const [i, date] of ['2026-12-16', '2026-12-17', '2026-12-18'].entries()) data.food.push(foodRow('a' + i, date, 'breakfast', 'p' + i));
+  assert.equal(m.usualMeal(data, '2026-12-22', morning), null);
+  data.food = ['2026-12-05', '2026-12-06', '2026-12-13'].map((date, i) => foodRow('w' + i, date, 'breakfast', 'nalesnik'));
+  assert.equal(m.usualMeal(data, '2026-12-22', morning), null);
+  assert.equal(m.usualMeal(data, '2026-12-20', new Date(2026, 11, 20, 8, 0)).rows[0].productId, 'nalesnik');
+  data.food[0].deleted = true;
+  assert.equal(m.usualMeal(data, '2026-12-20', new Date(2026, 11, 20, 8, 0)), null);
+});
+
+test('1.6: ilość do szybkiego dodania', () => {
+  const data = emptyData();
+  const product = {id:'chleb', unit:'g', per100:{kcal:200}, portion:{name:'kromka', size:35}};
+  assert.deepEqual(m.quickAmount(data, product), {amount:35, pieces:null});
+  assert.equal(m.quickAmount(data, {...product, portion:null}), null);
+  data.food.push(foodRow('a', '2026-12-20', 'breakfast', 'chleb', {amount:70, pieces:2, portionName:'kromka'}));
+  assert.deepEqual(m.quickAmount(data, product), {amount:70, pieces:2});
+  data.food.push(foodRow('b', '2026-12-21', 'breakfast', 'chleb', {amount:90}));
+  assert.deepEqual(m.quickAmount(data, product), {amount:90, pieces:null});
+});
+
+test('1.6: podsumowanie okresu – w celu przy chudnięciu i przy tyciu', () => {
+  const days = new Map([['2026-12-20', {eaten:1800, goal:2000}], ['2026-12-21', {eaten:2200, goal:2000}]]);
+  const dates = ['2026-12-19', '2026-12-20', '2026-12-21'];
+  assert.deepEqual(c.periodSummary(dates, days, 'lose'), {logged:2, hit:1, average:2000});
+  assert.equal(c.inGoal({eaten:2000.4, goal:2000}, 'lose'), true);
+  assert.equal(c.inGoal({eaten:2200, goal:2000}, 'gain'), true);
+  assert.equal(c.inGoal({eaten:1800, goal:2000}, 'gain'), false);
+  assert.equal(c.periodSummary(['2026-12-01'], days).average, null);
+});
+
+test('1.6: kolorowe kawałki pierścienia tylko przy dodaniu', async () => {
+  const {addedMeals} = await import('../ui/ring.js');
+  assert.deepEqual(addedMeals({breakfast:300}, {breakfast:300, dinner:400}), [{meal:'dinner', kcal:400}]);
+  assert.deepEqual(addedMeals({breakfast:300}, {breakfast:200, dinner:400}), []);
+  assert.deepEqual(addedMeals({breakfast:300}, {}), []);
+});
+
+test('1.6: widżet dostaje osobno ilość wody i cel', () => {
+  const data = emptyData();
+  data.settings[0].history = [config];
+  data.weights = [{id:'w', date:'2026-12-01', kg:95, deleted:false}];
+  data.water = [{id:'a', date:'2026-12-18', time:'10:00', ml:1330, createdAt:'2026-12-18T09:00:00.000Z', deleted:false}];
+  const day = widgetSnapshot(data, '2026-12-18').days[0];
+  assert.equal(day.waterNow + ' ' + day.waterOf, day.water);
+});

@@ -1,5 +1,5 @@
 // Dane aplikacji widziane „po ludzku”: cel w danym dniu, wpisy dnia, tydzień. Czyste funkcje (bez DOM i bazy).
-import {addDays, clockText, entryValues, goalFor, legacyTime, macroTargets, MEALS, mealForTime, mealOf, sumEntries, waterGoal} from './calc.js';
+import {addDays, clockText, entryValues, goalFor, legacyTime, macroTargets, MEALS, mealForTime, mealOf, searchKey, sumEntries, waterGoal} from './calc.js';
 
 export const live = rows => rows.filter(row => !row.deleted);
 export const byId = (rows, id) => rows.find(row => row.id === id && !row.deleted) ?? null;
@@ -73,6 +73,46 @@ export function suggestedMeal(data, date, today, now = new Date()) {
   if (date === today) return mealForTime(clockText(now));
   return last ? mealOf(last) : 'breakfast';
 }
+// Co zwykle o tej porze: podpowiedź na Dziś. Patrzy na 10 ostatnich dni tego samego rodzaju (dni robocze albo weekend),
+// w których ten posiłek był wpisany. Najpierw szuka zestawu, który się powtarza, potem produktów obecnych prawie zawsze.
+// Bez wyraźnego wzorca (najmniej 3 razy) zwraca null – lepiej nic nie pokazać niż zgadywać.
+const isWeekend = date => [0, 6].includes(new Date(date + 'T00:00:00Z').getUTCDay());
+const foodKey = row => row.productId ?? (row.name ? 'q:' + searchKey(row.name) : null);
+export function usualMeal(data, today, now = new Date()) {
+  const meal = mealForTime(clockText(now));
+  if (foodOn(data, today).some(row => mealOf(row) === meal)) return null;
+  const byDate = new Map();
+  const oldest = addDays(today, -42);
+  for (const row of live(data.food)) {
+    if (row.date >= today || row.date < oldest || mealOf(row) !== meal || !foodKey(row) || isWeekend(row.date) !== isWeekend(today)) continue;
+    byDate.set(row.date, (byDate.get(row.date) ?? []).concat(row));
+  }
+  const days = [...byDate].sort((a, b) => b[0].localeCompare(a[0])).slice(0, 10).map(([, rows]) => rows);
+  const sets = new Map();
+  const single = new Map();
+  for (const rows of days) {
+    const keys = [...new Set(rows.map(foodKey))].sort();
+    const set = keys.join('|');
+    sets.set(set, {rows:sets.get(set)?.rows ?? rows, count:(sets.get(set)?.count ?? 0) + 1});
+    for (const key of keys) single.set(key, {row:single.get(key)?.row ?? rows.find(row => foodKey(row) === key), count:(single.get(key)?.count ?? 0) + 1});
+  }
+  let best = null;
+  for (const set of sets.values()) if (set.count > (best?.count ?? 0)) best = set;
+  let rows = best && best.count >= 3 && best.count >= days.length * 0.4 ? best.rows : null;
+  rows ??= [...single.values()].filter(item => item.count >= 3 && item.count >= days.length * 0.6).map(item => item.row);
+  if (!rows.length) return null;
+  return {meal, rows, kcal:rows.reduce((sum, row) => sum + entryValues(row).kcal, 0)};
+}
+
+// Ilość do szybkiego dodania („+” na liście): ostatnia, a przy nowym produkcie – porcja. null: trzeba wpisać.
+export function quickAmount(data, product) {
+  const last = lastUse(data, product.id);
+  const portion = product.portion;
+  if (portion && (last?.pieces || (!last && product.dish?.pieces))) { const pieces = last?.pieces ?? 1; return {amount:pieces * portion.size, pieces}; }
+  if (last) return {amount:last.amount, pieces:null};
+  return portion ? {amount:portion.size, pieces:null} : null;
+}
+
 export const waterOn = (data, date) => live(data.water).filter(row => row.date === date)
   .sort((a, b) => a.time.localeCompare(b.time) || a.createdAt.localeCompare(b.createdAt));
 

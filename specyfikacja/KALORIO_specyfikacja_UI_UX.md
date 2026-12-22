@@ -1,5 +1,7 @@
 # KALORIO — specyfikacja UI/UX
 
+> Od wersji 1.6 ekrany Dziś, Dodaj i Postępy oraz widżety wyglądają inaczej niż w tym dokumencie. Obowiązuje kod: `ui/ring.js`, `src/views.js`, `styles/tokens.css`.
+
 Wersja: 2.4 (aplikacja 1.1.1) · 11.12.2026
 Dokument towarzyszący: `KALORIO_specyfikacja_funkcjonalna.md` (wersja 1.5)
 

@@ -11,7 +11,7 @@ import {html} from '../ui/components.js';
 import {t} from '../ui/texts.js';
 import * as f from '../ui/format.js';
 
-const version = '1.5.1';
+const version = '1.6.0';
 
 const app = document.getElementById('app');
 const snackbar = document.getElementById('snackbar');
@@ -136,6 +136,7 @@ function render(focus = true) {
   if (drafts.set && !stack.some(item => item.startsWith('set/') || item.startsWith('pick/set'))) drafts.set = null;
   if (drafts.prefill && !stack.some(item => item.startsWith('product/new'))) drafts.prefill = null;
   saveScroll();
+  if (stack.length === 1) forms.resetAdded();
   const ctx = context();
   screen?.unmount?.();
   screen = build(route(), ctx);
@@ -143,14 +144,16 @@ function render(focus = true) {
   if (screen.sheet) {
     const parent = [...stack].slice(0, -1).reverse().find(item => !build(item, ctx).sheet);
     let under = '';
+    let behind;
     if (parent) {
-      const behind = build(parent, ctx);
-      under = `<div class="under" inert aria-hidden="true">${views.frame(behind, parent)}${behind.tab ? views.nav(behind.tab) : ''}</div>`;
+      behind = build(parent, ctx);
+      under = `<div class="under" inert aria-hidden="true">${views.frame(behind, parent)}${behind.tab ? views.nav(behind.tab, parent) : ''}</div>`;
     }
     app.innerHTML = under + `<div class="scrim" data-back></div><section class="sheet" role="dialog" aria-modal="true" aria-labelledby="sheet-title">
       <div class="handle" aria-hidden="true"></div>${sheetHint()}${screen.html}</section>`;
     const underEl = app.querySelector('.under');
-    if (underEl && parent) underEl.scrollTop = scrolls.get(parent) ?? 0;
+    // paint: rysunki, które powstają po wstawieniu ekranu (pierścień) – także pod arkuszem.
+    if (underEl && parent) { behind.paint?.(underEl); underEl.scrollTop = scrolls.get(parent) ?? 0; }
     root = app.querySelector('.sheet');
     screen.mount?.(root);
   } else if (screen.tab) {
@@ -161,7 +164,7 @@ function render(focus = true) {
     });
     const index = TABS.indexOf(screen.tab);
     app.innerHTML = `<div class="pager"><div class="pager-track" style="--i:${index}">${panels.map(panel =>
-      `<div class="panel" data-panel="${panel.name}" data-route="${html(panel.target)}" ${panel.name === screen.tab ? '' : 'inert'}>${views.frame(panel.view, panel.target)}</div>`).join('')}</div></div>${views.nav(screen.tab)}`;
+      `<div class="panel" data-panel="${panel.name}" data-route="${html(panel.target)}" ${panel.name === screen.tab ? '' : 'inert'}>${views.frame(panel.view, panel.target)}</div>`).join('')}</div></div>${views.nav(screen.tab, route())}`;
     for (const panel of panels) {
       const element = app.querySelector(`.panel[data-panel="${panel.name}"]`);
       panel.view.mount?.(element.querySelector('.screen'));

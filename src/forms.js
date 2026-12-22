@@ -1,13 +1,13 @@
 // Formularze i arkusze: Dodaj, Ilość, wpis, szybki wpis, produkt, danie, zestaw, wybór składnika, woda, ważenie, cel, makro,
 // przypomnienia, kreator pierwszego uruchomienia.
 import {ACTIVITY, ageAt, clockText, dishPer100, pieceSize, toPieces, entryValues, goalFor, legacyTime, macroTargets, matches, MEALS, MEAL_TIMES, mealOf, per100FromAmount, suspiciousValues, validDate, waterGoal} from './calc.js';
-import {byId, currentConfig, daySummary, entryFromProduct, frequentWater, lastUse, lastWater, live, recentProducts, settingsOf, sortedWeights, suggestedMeal, waterOn, weightAt} from './model.js';
+import {byId, currentConfig, daySummary, entryFromProduct, frequentWater, lastUse, lastWater, live, quickAmount, recentProducts, settingsOf, sortedWeights, suggestedMeal, waterOn, weightAt} from './model.js';
 import {record} from './db.js';
 import {lookupBarcode} from './off.js';
 import {productRow, setRow} from './views.js';
 import {amountField, bar, bindChips, chipValue, chips, field, focusFirstError, html, numberValue, readNumber, showError} from '../ui/components.js';
 import * as f from '../ui/format.js';
-import {icon} from '../ui/icons.js';
+import {filledStar, icon} from '../ui/icons.js';
 import {t} from '../ui/texts.js';
 
 const nowTime = () => clockText();
@@ -117,12 +117,20 @@ function itemsEditor(draft, removeLabel, emptyText) {
 }
 
 // ───────────── Dodaj posiłek ─────────────
-// Tylko produkty (dania z przepisów są tu zwykłymi produktami). Otwarte z „+” przy posiłku – dodaje do tego posiłku.
+// Tylko produkty (dania z przepisów są tu zwykłymi produktami). „+” dodaje od razu ostatnią ilość i lista zostaje otwarta;
+// dotknięcie nazwy otwiera arkusz z ilością. Posiłek wybiera się u góry (z „+” przy posiłku jest już wybrany).
 let addQuery = '';
 let addFilter = 'recent';
+const leftText = (data, date) => {
+  const day = daySummary(data, date);
+  if (!day.goal) return '';
+  const left = Math.round(day.goal.goal) - Math.round(day.total.kcal);
+  return f.kcal(Math.abs(left)) + (left < 0 ? ' ponad cel' : ' zostało');
+};
 export function add(ctx, ...args) {
-  const {date = ctx.today, meal} = routeArgs(args);
+  const {date = ctx.today, meal: requestedMeal} = routeArgs(args);
   const {data} = ctx;
+  const meal = requestedMeal ?? suggestedMeal(data, date, ctx.today);
   if (!['recent', 'favorites'].includes(addFilter)) addFilter = 'recent';
   const list = () => {
     const query = addQuery.trim();
@@ -141,31 +149,70 @@ export function add(ctx, ...args) {
     return rows.length ? rows.map(row => itemRow(row)).join('') : `<li class="empty">${empty}</li>`;
   };
   const itemRow = product => {
-    const last = lastUse(data, product.id);
-    const lastText = last ? 'ostatnio ' + (last.pieces && last.portionName ? piecesText(last.pieces, last.portionName) : f.amount(last.amount, product.unit)) : '';
-    const sub = [product.brand, last ? lastText : product.portion ? `${product.portion.name} · ${f.amount(product.portion.size, product.unit)}` : ''].filter(Boolean).join(' · ');
-    return productRow(product, {go:`amount/${product.id}/${date}${mealSuffix(meal)}`, sub});
+    const quick = quickAmount(data, product);
+    const text = quick ? (quick.pieces ? `${piecesText(quick.pieces, product.portion.name)} · ` : f.amount(quick.amount, product.unit) + ' · ') + f.kcal(product.per100.kcal * quick.amount / 100)
+      : `${f.kcalNumber(product.per100.kcal)} kcal w 100 ${product.unit}`;
+    const go = `amount/${product.id}/${date}/${meal}`;
+    return `<li class="add-row"><button class="row" data-go="${go}"><div class="grow"><div class="t">${html(product.name)}${product.favorite ? filledStar : ''}</div>
+      <div class="s n">${html([product.brand, text].filter(Boolean).join(' · '))}</div></div></button>
+      ${quick ? `<button class="plus" data-quick="${product.id}" aria-label="Dodaj: ${html(product.name)}, ${html(text)}">${icon('plus')}</button>`
+        : `<button class="plus" data-go="${go}" aria-label="Wpisz ilość: ${html(product.name)}">${icon('plus')}</button>`}</li>`;
   };
-  const title = meal ? 'Dodaj ' + t.mealsTo[meal] : 'Dodaj posiłek';
+  // Wybrany posiłek na środku paska.
+  const centerMeal = root => {
+    const strip = root.querySelector('.meal-strip');
+    const chosen = strip.querySelector('[aria-pressed="true"]');
+    strip.scrollLeft = chosen.offsetLeft - (strip.clientWidth - chosen.offsetWidth) / 2;
+  };
   return {
-    title, form:false,
-    html:`<header class="bar"><button class="ib" data-back aria-label="Zamknij">${icon('x')}</button><h1 tabindex="-1">${html(title)}</h1>
-      ${date !== ctx.today ? `<span class="s n" style="padding-right:8px">${html(f.dayMonth(date))}</span>` : ''}</header>
-    <main><label class="search">${icon('search', '', 'color:var(--muted)')}<input type="search" placeholder="Szukaj produktu" aria-label="Szukaj produktu" value="${html(addQuery)}" autocomplete="off">
+    title:'Dodaj posiłek', form:false, snack:'actions', paint:centerMeal,
+    html:`<header class="bar"><button class="ib" data-back aria-label="Zamknij">${icon('x')}</button><div class="grow"><h1 tabindex="-1">Dodaj ${t.mealsTo[meal]}</h1>
+      <div class="s n">${date !== ctx.today ? html(f.dayMonth(date)) + ' · ' : ''}<span data-left>${html(leftText(data, date))}</span></div></div>
+      <button class="done-btn" data-back ${addedNow ? '' : 'hidden'}>Gotowe</button></header>
+    <main><div class="meal-strip" role="group" aria-label="Posiłek">${MEALS.map(value =>
+        `<button class="chip" data-pick="${value}" aria-pressed="${value === meal}" style="--c:var(--m-${value})">${icon(t.mealIcons[value], 'sm')}${t.meals[value]}</button>`).join('')}</div>
+      <label class="search">${icon('search', '', 'color:var(--muted)')}<input type="search" placeholder="Szukaj produktu" aria-label="Szukaj produktu" value="${html(addQuery)}" autocomplete="off">
       <button class="ib scan" data-scan aria-label="Skanuj kod kreskowy">${icon('scan')}</button></label>
       ${chips('filter', [{value:'recent', label:'Ostatnie'}, {value:'favorites', label:'Ulubione'}], addFilter)}
       <ul class="list" style="flex:1">${list()}</ul></main>
-    <div class="actions" style="position:sticky;bottom:0;background:var(--bg)"><button class="sec-btn" data-go="quick/${date}${mealSuffix(meal)}">${icon('plus', 'sm')}Szybki wpis</button>
-      <button class="sec-btn dark" data-go="product/new/add~${date}${meal ? '~' + meal : ''}">Nowy produkt</button></div>`,
+    <div class="actions" style="position:sticky;bottom:0;background:var(--bg)"><button class="sec-btn" data-go="quick/${date}/${meal}">${icon('plus', 'sm')}Szybki wpis</button>
+      <button class="sec-btn dark" data-go="product/new/add~${date}~${meal}">Nowy produkt</button></div>`,
     mount(root) {
       const input = root.querySelector('input[type="search"]');
       const listEl = root.querySelector('.list');
       input.addEventListener('input', () => { addQuery = input.value; listEl.innerHTML = list(); });
       bindChips(root, 'filter', value => { addFilter = value; addQuery = ''; input.value = ''; listEl.innerHTML = list(); });
       root.querySelector('[data-scan]').addEventListener('click', () => scanFlow(ctx, {kind:'add', date, meal}));
+      centerMeal(root);
+      root.querySelector('.meal-strip').addEventListener('click', event => {
+        const chip = event.target.closest('[data-pick]');
+        if (chip && chip.dataset.pick !== meal) ctx.replace(`add/${date}/${chip.dataset.pick}`);
+      });
+      listEl.addEventListener('click', async event => {
+        const button = event.target.closest('[data-quick]');
+        if (!button || button.classList.contains('ok')) return;
+        const product = byId(data.products, button.dataset.quick);
+        const quick = quickAmount(data, product);
+        const kcal = product.per100.kcal * quick.amount / 100;
+        // Bez rysowania od nowa: kolejność „Ostatnich” nie skacze pod palcem.
+        await ctx.commit(next => {
+          next.food.push(record(entryFromProduct(product, quick.amount, entryTime(ctx, date, meal), date, quick.pieces, meal)));
+          return leftText(next, date);
+        }, {message:`${product.name} · ${f.kcal(kcal)}`, then:left => {
+          addedNow = true;
+          root.querySelector('[data-left]').textContent = left;
+          root.querySelector('.done-btn').hidden = false;
+          button.classList.add('ok');
+          button.innerHTML = icon('check');
+          setTimeout(() => { button.classList.remove('ok'); button.innerHTML = icon('plus'); }, 1100);
+        }});
+      });
     },
   };
 }
+// „Gotowe” pokazuje się po pierwszym dodaniu; ekran Dziś zaczyna od nowa.
+let addedNow = false;
+export const resetAdded = () => { addedNow = false; addQuery = ''; };
 
 // ───────────── Ilość (arkusz) ─────────────
 // Chipy porcji: zawsze „porcja” (odmienia się poprawnie), z masą. Własna nazwa porcji („kubek”) jest w podtytule arkusza.
@@ -248,7 +295,8 @@ function amountSheet(ctx, {product, entry, date, meal: requestedMeal = null}) {
             if (row) { Object.assign(row, {amount, meal:chosen, time:legacyTime(row), pieces, portionName:pieces ? portion.name : null}); touch(row); }
           }, {then:'back'});
         } else {
-          ctx.commit(next => { next.food.push(record(entryFromProduct({...product, portion}, amount, entryTime(ctx, date, chosen), date, pieces, chosen))); }, {then:2, message:t.added});
+          addedNow = true;
+          ctx.commit(next => { next.food.push(record(entryFromProduct({...product, portion}, amount, entryTime(ctx, date, chosen), date, pieces, chosen))); }, {then:'back', message:t.added});
         }
       });
       root.querySelector('[data-delete]')?.addEventListener('click', () => {
@@ -302,10 +350,11 @@ export function quick(ctx, ...args) {
         const chosen = chipValue(root, 'meal') ?? meal;
         const fields = {name:root.querySelector('[name="name"]').value.trim().slice(0, 80), kcal, protein, carbs, fat, meal:chosen,
           time:row ? legacyTime(row) : entryTime(ctx, date, chosen)};
+        if (!row) addedNow = true;
         ctx.commit(next => {
           if (row) Object.assign(touch(byId(next.food, row.id)), fields);
           else next.food.push(record({date, quick:true, productId:null, unit:'g', amount:null, per100:null, brand:'', ...fields}));
-        }, {then:row ? 'back' : 2, message:row ? t.saved : t.added});
+        }, {then:'back', message:row ? t.saved : t.added});
       });
       root.querySelector('[data-delete]')?.addEventListener('click', () => {
         ctx.commit(next => { byId(next.food, row.id).deleted = true; }, {then:'back', message:t.deleted});

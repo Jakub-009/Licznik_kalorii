@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Widżet 4×2 (wariant A3): podwójny pierścień, tekst jako obraz, okrągłe przyciski.
-     Obrazy rysuje KalorioWidgets.java. Wersja ciemna (layout-night) powstaje przy budowaniu: kw_text_day → kw_text_night. -->
+<!-- Widżet 4×2: pierścień kalorii z wodą w środku, tekst jako obraz, okrągłe przyciski.
+     Obrazy rysuje KalorioWidgets.java. Wersja ciemna (layout-night) powstaje przy budowaniu: kw_…_day → kw_…_night. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
     android:layout_width="match_parent"
@@ -11,7 +11,7 @@
     android:padding="16dp">
 
     <ImageView
-        android:id="@+id/kw_ring"
+        android:id="@+id/kw_ring_day"
         android:layout_width="wrap_content"
         android:layout_height="match_parent"
         android:adjustViewBounds="true"

@@ -16,14 +16,14 @@ export function widgetDay(data, date) {
   const waterFraction = day.waterGoal ? Math.min(1, day.water / day.waterGoal) : 0;
   if (!goal) {
     return {date, big:'–', unit:'brak celu', goal:'Ustaw cel w aplikacji', fraction:0, over:false,
-      water, waterFraction, label:'Kalorio. Cel nie jest ustawiony. Woda ' + water + '.'};
+      water, waterNow:f.water(day.water), waterOf:'z ' + f.water(day.waterGoal), waterFraction, label:'Kalorio. Cel nie jest ustawiony. Woda ' + water + '.'};
   }
   const balance = dayBalance(goal, eaten);
   const big = f.kcalNumber(balance.shown);
   const unit = balance.over ? 'kcal ponad cel' : 'kcal zostało';
   return {
     date, big, unit, goal:'Cel dzienny ' + f.kcal(goal),
-    fraction:Math.max(0, Math.min(1, eaten / goal)), over:balance.over, water, waterFraction,
+    fraction:Math.max(0, Math.min(1, eaten / goal)), over:balance.over, water, waterNow:f.water(day.water), waterOf:'z ' + f.water(day.waterGoal), waterFraction,
     label:'Kalorio. ' + big + ' ' + unit + ', cel dzienny ' + f.kcal(goal) + '. Woda ' + water + '.',
   };
 }

@@ -10,6 +10,7 @@ import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.Path;
 import android.graphics.RectF;
 import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
@@ -22,27 +23,27 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Widżety Kalorio (wariant A3): podwójny pierścień – zewnętrzny kalorie (limonka), wewnętrzny woda (niebieski),
- * z ikonami na początku pierścieni. 4×2: pierścień + liczba, woda, okrągłe przyciski. 2×2: pierścień z liczbą w środku.
+ * Widżety Kalorio: ten sam wzór co na ekranie Dziś (ui/ring.js) – pierścień kalorii (limonka), w środku woda
+ * z nieruchomą falą i ilością. 4×2: pierścień, liczba kcal, okrągłe przyciski. 2×2: pierścień, pod nim liczba kcal.
  *
- * Pierścień i teksty są rysowane jako obrazy (czcionka Google Sans jak w aplikacji). Tekst jest rysowany dwa razy:
- * jasny trafia do kw_text_day (layout/), ciemny do kw_text_night (layout-night/, tworzony przy budowaniu przez
- * scripts/patch-android.mjs). Launcher sam wybiera układ według trybu telefonu, więc kolory zmieniają się bez odświeżania.
+ * Pierścień i teksty są rysowane jako obrazy (czcionka Google Sans jak w aplikacji), każdy dwa razy: jasny trafia do
+ * kw_ring_day i kw_text_day (layout/), ciemny do kw_ring_night i kw_text_night (layout-night/, tworzony przy budowaniu
+ * przez scripts/patch-android.mjs). Launcher sam wybiera układ według trybu telefonu, więc kolory zmieniają się bez odświeżania.
  *
  * Aplikacja po każdym zapisie przysyła gotowe teksty na dziś i kolejne dni (src/widget.js).
- * Podgląd projektu: ten sam rysunek w Skia, obrazki kw_preview_* w wyborze widżetów.
  */
 final class KalorioWidgets {
     static final String ACTION_TICK = "pl.jakub009.kalorio.WIDGET_TICK";
     private static final String PREFS = "kalorio_widget";
     private static final String KEY = "snapshot";
 
-    // Kolory stałe w obu trybach (pierścienie, przycisk wody).
     private static final int LIME = 0xFFC6EA4F;
-    private static final int BLUE = 0xFF35A7E8;
-    private static final int ORANGE = 0xFFF08A3C;
-    private static final int TRACK = 0x33807F78;
-    // Kolory tekstu: [jasny, ciemny] – jak w styles/tokens.css aplikacji.
+    private static final int ORANGE = 0xFFF2994A;
+    // Kolory: [jasny, ciemny] – jak w styles/tokens.css aplikacji.
+    private static final int[] TRACK = {0xFFEDEDE8, 0xFF34342F};
+    private static final int[] WATER_TRACK = {0xFFE1F1FB, 0xFF1D3442};
+    private static final int[] WATER_BACK = {0xFFA4D8F5, 0xFF1C5273};
+    private static final int[] WATER_FILL = {0xFF58B8EE, 0xFF1B74A9};
     private static final int[] INK = {0xFF141414, 0xFFF2F2EC};
     private static final int[] MUTED = {0xFF62625B, 0xFFA3A39A};
     private static final int[] WARN = {0xFFDD6A1F, 0xFFF2994A};
@@ -53,7 +54,8 @@ final class KalorioWidgets {
     static final class Day {
         String big = "–";
         String unit = "Otwórz Kalorio";
-        String water = "–";
+        String waterNow = "–";
+        String waterOf = "";
         String label = "Kalorio";
         float fraction = 0f;
         float waterFraction = 0f;
@@ -76,11 +78,12 @@ final class KalorioWidgets {
         Day day = today(context);
         Art art = new Art(context);
         if (large.length > 0) {
-            Bitmap ring = art.ring(day, 162);
+            Bitmap ringDay = art.ring(day, 162, 0);
+            Bitmap ringNight = art.ring(day, 162, 1);
             Bitmap textDay = art.textLarge(day, 0);
             Bitmap textNight = art.textLarge(day, 1);
             for (int id : large) {
-                RemoteViews views = base(context, day, R.layout.kalorio_widget_large, ring, textDay, textNight);
+                RemoteViews views = base(context, day, R.layout.kalorio_widget_large, ringDay, ringNight, textDay, textNight);
                 views.setOnClickPendingIntent(R.id.kw_meal, open(context, "add"));
                 views.setOnClickPendingIntent(R.id.kw_water, open(context, "water"));
                 // Bardzo niski widżet (gęsta siatka ekranu): bez przycisków, dotknięcie i tak otwiera aplikację.
@@ -91,20 +94,22 @@ final class KalorioWidgets {
             }
         }
         if (small.length > 0) {
-            Bitmap ring = art.ring(day, 147);
+            Bitmap ringDay = art.ring(day, 130, 0);
+            Bitmap ringNight = art.ring(day, 130, 1);
             Bitmap textDay = art.textSmall(day, 0);
             Bitmap textNight = art.textSmall(day, 1);
             for (int id : small) {
-                manager.updateAppWidget(id, base(context, day, R.layout.kalorio_widget_small, ring, textDay, textNight));
+                manager.updateAppWidget(id, base(context, day, R.layout.kalorio_widget_small, ringDay, ringNight, textDay, textNight));
             }
         }
         scheduleTick(context);
     }
 
-    private static RemoteViews base(Context context, Day day, int layout, Bitmap ring, Bitmap textDay, Bitmap textNight) {
+    private static RemoteViews base(Context context, Day day, int layout, Bitmap ringDay, Bitmap ringNight, Bitmap textDay, Bitmap textNight) {
         RemoteViews views = new RemoteViews(context.getPackageName(), layout);
-        views.setImageViewBitmap(R.id.kw_ring, ring);
-        // Brakujący w danym układzie widok (kw_text_night w jasnym, kw_text_day w ciemnym) launcher pomija.
+        // Brakujący w danym układzie widok (…_night w jasnym, …_day w ciemnym) launcher pomija.
+        views.setImageViewBitmap(R.id.kw_ring_day, ringDay);
+        views.setImageViewBitmap(R.id.kw_ring_night, ringNight);
         views.setImageViewBitmap(R.id.kw_text_day, textDay);
         views.setImageViewBitmap(R.id.kw_text_night, textNight);
         views.setContentDescription(android.R.id.background, day.label);
@@ -134,7 +139,11 @@ final class KalorioWidgets {
             if (chosen == null) return day;
             day.big = chosen.optString("big", day.big).replace('\u202F', '\u00A0');
             day.unit = chosen.optString("unit", day.unit);
-            day.water = chosen.optString("water", day.water).replace('\u202F', '\u00A0');
+            // Dane z wersji 1.4–1.5 mają tylko całość („1,33 l z 3 l”) – do pierwszego otwarcia nowej aplikacji.
+            String water = chosen.optString("water", "–");
+            int split = water.indexOf(" z ");
+            day.waterNow = chosen.optString("waterNow", split > 0 ? water.substring(0, split) : water).replace('\u202F', '\u00A0');
+            day.waterOf = chosen.optString("waterOf", split > 0 ? water.substring(split + 1) : "").replace('\u202F', '\u00A0');
             day.label = chosen.optString("label", day.label);
             day.fraction = (float) chosen.optDouble("fraction", 0);
             day.waterFraction = (float) chosen.optDouble("waterFraction", 0);
@@ -177,28 +186,66 @@ final class KalorioWidgets {
             return bitmap;
         }
 
-        /** Podwójny pierścień, kolory niezależne od trybu (półprzezroczysty tor pasuje do obu teł). */
-        Bitmap ring(Day day, float sizeDp) {
+        /** Pierścień kalorii z wodą w środku. Proporcje jak w ui/ring.js (184: pierścień 17, promień 79, kula 62). */
+        Bitmap ring(Day day, float sizeDp, int theme) {
             Bitmap bitmap = bitmap(sizeDp, sizeDp);
             Canvas canvas = new Canvas(bitmap);
             canvas.scale(dp, dp);
-            float size = sizeDp;
-            float outerW = 0.105f * size, gap = 0.022f * size, innerW = 0.092f * size;
-            float c = size / 2;
-            float outerR = c - outerW / 2;
-            float innerR = outerR - outerW / 2 - gap - innerW / 2;
-            arc(canvas, c, outerR, outerW, day.over ? 1f : day.fraction, day.over ? ORANGE : LIME);
-            arc(canvas, c, innerR, innerW, day.waterFraction, BLUE);
-            icon(canvas, R.drawable.kw_ring_flame, c, c - outerR, outerW * 0.82f);
-            icon(canvas, R.drawable.kw_ring_drop, c, c - innerR, innerW * 0.8f);
+            float unit = sizeDp / 176f; // jak w aplikacji, ale bez marginesu wokół pierścienia
+            float c = sizeDp / 2;
+            float width = 17 * unit;
+            float radius = c - width / 2;
+            arc(canvas, c, radius, width, day.over ? 1f : day.fraction, day.over ? ORANGE : LIME, TRACK[theme]);
+            icon(canvas, R.drawable.kw_ring_flame, c, c - radius, width * 0.78f);
+            globe(canvas, c, 62 * unit, day.waterFraction, theme);
+            boolean two = !day.waterOf.isEmpty();
+            Paint now = text(medium, 25 * unit, INK[theme], day.waterNow, 104 * unit);
+            now.setTextAlign(Paint.Align.CENTER);
+            canvas.drawText(day.waterNow, c, c + (two ? 2 : 8) * unit, now);
+            if (two) {
+                Paint of = text(regular, 15 * unit, INK[theme], day.waterOf, 90 * unit);
+                of.setTextAlign(Paint.Align.CENTER);
+                canvas.drawText(day.waterOf, c, c + 20 * unit, of);
+            }
             return bitmap;
         }
 
-        private static void arc(Canvas canvas, float c, float r, float width, float fraction, int color) {
+        private static void globe(Canvas canvas, float c, float r, float fraction, int theme) {
+            Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+            paint.setStyle(Paint.Style.FILL);
+            paint.setColor(WATER_TRACK[theme]);
+            canvas.drawCircle(c, c, r, paint);
+            float f = clamp(fraction);
+            if (f <= 0f) return;
+            paint.setColor(WATER_BACK[theme]);
+            canvas.drawPath(wave(c, r, Math.min(1f, f + 0.02f), 2.4f), paint);
+            paint.setColor(WATER_FILL[theme]);
+            canvas.drawPath(wave(c, r, f, 0f), paint);
+        }
+
+        /** Woda jako część koła (przecięcie ścieżek daje gładki brzeg, przycinanie płótna – poszarpany). */
+        private static Path wave(float c, float r, float f, float phase) {
+            float level = c + r - 2 * r * f;
+            float height = 0.045f * r * Math.min(1f, Math.min(f * 12, (1 - f) * 12));
+            Path water = new Path();
+            water.moveTo(c - r - 1, c + r + 1);
+            for (int i = 0; i <= 24; i++) {
+                float x = c - r - 1 + (2 * r + 2) * i / 24f;
+                water.lineTo(x, level + height * (float) Math.sin(i / 24f * 7 + phase));
+            }
+            water.lineTo(c + r + 1, c + r + 1);
+            water.close();
+            Path circle = new Path();
+            circle.addCircle(c, c, r, Path.Direction.CW);
+            water.op(circle, Path.Op.INTERSECT);
+            return water;
+        }
+
+        private static void arc(Canvas canvas, float c, float r, float width, float fraction, int color, int track) {
             Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeWidth(width);
-            paint.setColor(TRACK);
+            paint.setColor(track);
             RectF box = new RectF(c - r, c - r, c + r, c + r);
             canvas.drawOval(box, paint);
             paint.setColor(color);
@@ -235,29 +282,27 @@ final class KalorioWidgets {
             return paint;
         }
 
-        /** Kolumna 4×2 (150 × 102 dp): liczba, „kcal zostało”, woda z kroplą. */
+        /** Kolumna 4×2 (150 × 74 dp): liczba i „kcal zostało”. Woda jest w pierścieniu. */
         Bitmap textLarge(Day day, int theme) {
-            Bitmap bitmap = bitmap(150, 102);
+            Bitmap bitmap = bitmap(150, 74);
             Canvas canvas = new Canvas(bitmap);
             canvas.scale(dp, dp);
-            canvas.drawText(day.big, -2, 44, text(medium, 46, day.over ? WARN[theme] : INK[theme], day.big, 150));
-            canvas.drawText(day.unit, 0, 68, text(regular, 15, MUTED[theme], day.unit, 150));
-            icon(canvas, R.drawable.kw_text_drop, 8, 89, 16);
-            canvas.drawText(day.water, 22, 94, text(regular, 15, INK[theme], day.water, 128));
+            canvas.drawText(day.big, -2, 46, text(medium, 52, day.over ? WARN[theme] : INK[theme], day.big, 150));
+            canvas.drawText(day.unit, 0, 69, text(regular, 15, MUTED[theme], day.unit, 150));
             return bitmap;
         }
 
-        /** Środek pierścienia 2×2 (80 × 52 dp): liczba i opis, wyśrodkowane. */
+        /** Pod pierścieniem 2×2 (120 × 42 dp): liczba i opis, wyśrodkowane. */
         Bitmap textSmall(Day day, int theme) {
-            Bitmap bitmap = bitmap(80, 52);
+            Bitmap bitmap = bitmap(120, 42);
             Canvas canvas = new Canvas(bitmap);
             canvas.scale(dp, dp);
-            Paint big = text(medium, 30, day.over ? WARN[theme] : INK[theme], day.big, 76);
+            Paint big = text(medium, 28, day.over ? WARN[theme] : INK[theme], day.big, 116);
             big.setTextAlign(Paint.Align.CENTER);
-            canvas.drawText(day.big, 40, 30, big);
-            Paint unit = text(regular, 11.5f, MUTED[theme], day.unit, 70);
+            canvas.drawText(day.big, 60, 24, big);
+            Paint unit = text(regular, 12, MUTED[theme], day.unit, 116);
             unit.setTextAlign(Paint.Align.CENTER);
-            canvas.drawText(day.unit, 40, 47, unit);
+            canvas.drawText(day.unit, 60, 39, unit);
             return bitmap;
         }
     }
